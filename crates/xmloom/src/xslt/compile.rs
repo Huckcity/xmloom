@@ -93,8 +93,57 @@ fn elem_children(e: &NodeRef) -> Vec<NodeRef> {
         .collect()
 }
 
+thread_local! {
+    /// static variables visible while compiling (for shadow attributes)
+    static STATIC_VALS: std::cell::RefCell<HashMap<QName, Seq>> = std::cell::RefCell::new(HashMap::new());
+}
+
 fn get_attr(e: &NodeRef, name: &str) -> Option<String> {
+    if e.name_ref().map(|q| q.ns_str() == XSL).unwrap_or(false) {
+        if let Some(sv) = e.attr_value(&format!("_{}", name)) {
+            if let Ok(v) = eval_shadow_static(&sv, e) {
+                return Some(v);
+            }
+        }
+    }
     e.attr_value(name).map(|v| v.to_string())
+}
+
+fn eval_shadow_static(s: &str, e: &NodeRef) -> XResult<String> {
+    let vals = STATIC_VALS.with(|v| v.borrow().clone());
+    let mut sc = StaticContext::default();
+    sc.namespaces.clear();
+    for (p, u) in e.in_scope_namespaces() {
+        if !p.is_empty() {
+            sc.namespaces.insert(p.to_string(), u.to_string());
+        }
+    }
+    sc.namespaces.insert("xml".into(), XML_NS.into());
+    sc.xslt = true;
+    let mut g = HashMap::new();
+    let mut slots = vec![];
+    for (i, (q, v)) in vals.iter().enumerate() {
+        g.insert(q.clone(), i);
+        slots.push(GlobalSlot::Done(Rc::new(v.clone())));
+    }
+    sc.globals = Rc::new(g);
+    let mut scope = VarScope::new();
+    let parts = parse_avt(s, &sc, &mut scope, false)?;
+    let mut out = String::new();
+    let mut ctx = Ctx::new(Rc::new(DynEnv::new()));
+    ctx.globals = slots;
+    ctx.set_frame_size(scope.frame_size());
+    for p in parts {
+        match p {
+            AvtPart::Lit(l) => out.push_str(&l),
+            AvtPart::Expr(x) => {
+                let v = ctx.eval(&x)?;
+                let strs: Vec<String> = crate::xpath::eval::atomize(&v)?.iter().map(|a| a.to_str().to_string()).collect();
+                out.push_str(&strs.join(" "));
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn is_preserved(e: &NodeRef) -> bool {
@@ -144,8 +193,10 @@ pub fn compile_stylesheet(text: &str, opts: &CompileOptions) -> XResult<Rc<Style
         mode_names: HashSet::new(),
         module_imports: vec![],
     };
+    STATIC_VALS.with(|sv| sv.borrow_mut().clear());
     for (q, v) in &opts.static_params {
         b.static_vals.insert(q.clone(), v.clone());
+        STATIC_VALS.with(|sv| sv.borrow_mut().insert(q.clone(), v.clone()));
     }
     let root = b.load_module_text(text, opts.base_uri.clone())?;
     b.gather(&root, opts.base_uri.clone().unwrap_or_default())?;
@@ -363,6 +414,7 @@ impl<'a> Builder<'a> {
             None => v,
         };
         self.static_decl.insert(name.clone(), 0);
+        STATIC_VALS.with(|sv| sv.borrow_mut().insert(name.clone(), v.clone()));
         self.static_vals.insert(name, v);
         Ok(())
     }
@@ -398,6 +450,7 @@ impl<'a> Builder<'a> {
             }
         })?;
         let denv = DynEnv::new();
+        denv.xslt_functions.set(true);
         *denv.namespaces.borrow_mut() = sc.namespaces.clone();
         let env = Rc::new(denv);
         let mut ctx = Ctx::new(env);

@@ -471,6 +471,9 @@ fn function_available(c: &Ctx, name: &str, arity: Option<usize>) -> XResult<Seq>
             .unwrap_or(false));
     }
     if let Some(ss) = &c.xslt {
+        let _ = ss;
+    }
+    if let Some(ss) = &c.xslt {
         if ss
             .fn_index
             .keys()

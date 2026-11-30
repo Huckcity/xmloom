@@ -180,7 +180,7 @@ pub fn register(r: &mut Reg) {
                 ))]);
             }
             match lookup_builtin(&q, ar) {
-                Some(b) if !b.xslt_only || c.xslt.is_some() => {
+                Some(b) if !b.xslt_only || c.xslt.is_some() || c.env.xslt_functions.get() => {
                     let focus = if b.focus { c.focus.clone() } else { None };
                     Ok(vec![Item::Function(Rc::new(
                         super::func::Function::builtin(b, ar, focus),

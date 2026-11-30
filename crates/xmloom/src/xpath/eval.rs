@@ -58,6 +58,8 @@ pub struct DynEnv {
     pub messages: RefCell<Vec<String>>,
     pub decimal_formats: RefCell<HashMap<String, crate::xpath::format::DecimalFormat>>,
     pub namespaces: RefCell<HashMap<String, String>>,
+    /// XSLT-only functions are available (in transformations and static stylesheet evaluation)
+    pub xslt_functions: std::cell::Cell<bool>,
     pub trace: RefCell<Vec<String>>,
     pub id_counter: std::cell::Cell<u64>,
 }
@@ -78,6 +80,7 @@ impl DynEnv {
             messages: RefCell::new(vec![]),
             decimal_formats: RefCell::new(HashMap::new()),
             namespaces: RefCell::new(HashMap::new()),
+            xslt_functions: std::cell::Cell::new(false),
             trace: RefCell::new(vec![]),
             id_counter: std::cell::Cell::new(0),
         }
