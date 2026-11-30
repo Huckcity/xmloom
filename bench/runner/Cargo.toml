@@ -6,3 +6,4 @@ publish = false
 
 [dependencies]
 xmloom = { path = "../../crates/xmloom" }
+pprof = { version = "0.15", features = ["flamegraph"] }

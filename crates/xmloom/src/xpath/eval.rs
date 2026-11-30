@@ -1368,6 +1368,17 @@ pub fn axis_nodes(n: &NodeRef, axis: Axis, test: &NodeTest) -> Vec<NodeRef> {
             if let NodeTest::Name(NameTest::Name(q)) = test {
                 let doc = &n.doc;
                 let end = n.data().end;
+                if end - n.idx > 64 {
+                    let list = doc.elements_named(q.ns_str(), &q.local);
+                    let start = list.partition_point(|&i| i <= n.idx);
+                    for &i in &list[start..] {
+                        if i >= end {
+                            break;
+                        }
+                        out.push(doc.node(i));
+                    }
+                    return out;
+                }
                 for i in n.idx + 1..end {
                     if quick_elem_match(doc, i, q) {
                         out.push(doc.node(i));

@@ -1731,7 +1731,7 @@ fn optimize_dslash(l: Expr, dos: Expr, r: Expr) -> Expr {
 pub fn is_non_positional(e: &Expr) -> bool {
     match e {
         Expr::GeneralComp(_, a, b) | Expr::ValueComp(_, a, b) => !uses_position(a) && !uses_position(b),
-        Expr::And(a, b) | Expr::Or(a, b) => is_non_positional(a) && is_non_positional(b),
+        Expr::And(a, b) | Expr::Or(a, b) => !uses_position(a) && !uses_position(b),
         Expr::Step(..) | Expr::Path(..) => !uses_position(e),
         Expr::Call(FnTarget::Builtin(b), args) => {
             matches!(&*b.name.local, "not" | "exists" | "empty" | "boolean" | "contains" | "starts-with" | "ends-with" | "matches") && args.iter().all(|a| !uses_position(a))

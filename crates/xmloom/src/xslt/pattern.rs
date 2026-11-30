@@ -87,7 +87,25 @@ pub fn compile_pattern(src: &str, sc: &StaticContext, scope: &mut VarScope) -> X
     }
     let e = parse_xpath(t, sc, scope).map_err(|e| if e.is("XPST0003") { XError::new("XTSE0340", format!("Invalid pattern '{}': {}", src, e.msg)) } else { e })?;
     validate(&e, true)?;
-    Ok(Pattern { expr: e, text: src.to_string() })
+    Ok(Pattern { expr: left_deep(e), text: src.to_string() })
+}
+
+/// Re-associate path expressions into left-deep form: a/(b/c) -> (a/b)/c
+pub fn left_deep(e: Expr) -> Expr {
+    match e {
+        Expr::Path(l, r) => {
+            let l = left_deep(*l);
+            match left_deep(*r) {
+                Expr::Path(a, b) => left_deep(Expr::Path(Box::new(Expr::Path(Box::new(l), a)), b)),
+                r => Expr::Path(Box::new(l), Box::new(r)),
+            }
+        }
+        Expr::Union(a, b) => Expr::Union(Box::new(left_deep(*a)), Box::new(left_deep(*b))),
+        Expr::Intersect(a, b) => Expr::Intersect(Box::new(left_deep(*a)), Box::new(left_deep(*b))),
+        Expr::Except(a, b) => Expr::Except(Box::new(left_deep(*a)), Box::new(left_deep(*b))),
+        Expr::Filter(b, p) => Expr::Filter(Box::new(left_deep(*b)), p),
+        other => other,
+    }
 }
 
 /// Default priority for a single (non-union) pattern alternative
@@ -137,6 +155,7 @@ pub fn alternatives(e: &Expr) -> Vec<Expr> {
             v
         }
         Expr::Filter(base, preds) if preds.is_empty() => alternatives(base),
+        Expr::Filter(base, preds) if matches!(**base, Expr::Union(..)) && preds.iter().all(is_non_positional) => alternatives(base).into_iter().map(|a| Expr::Filter(Box::new(a), preds.clone())).collect(),
         other => vec![other.clone()],
     }
 }
@@ -355,6 +374,12 @@ fn match_node(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
                 }
             }
             Ok(false)
+        }
+        Expr::Filter(base, preds) if !matches!(**base, Expr::Var(_) | Expr::Global(_) | Expr::Call(..)) && preds.iter().all(is_non_positional) => {
+            if !match_node(ctx, base, n)? {
+                return Ok(false);
+            }
+            check_preds(ctx, n, None, Axis::SelfAxis, &NodeTest::Kind(KindTest::AnyKind), preds)
         }
         Expr::Filter(base, preds) => {
             // e.g. (a|b)[1] or $x[1]: fallback to evaluation

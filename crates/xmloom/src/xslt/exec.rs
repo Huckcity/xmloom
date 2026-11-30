@@ -684,17 +684,24 @@ pub fn invoke_template(c: &mut Ctx, t: usize, params: Params, _x: Option<()>) ->
             }
         }
     }
-    // new tunnel map
-    let mut tunnel = (*c.xs.tunnel).clone();
+    // new tunnel map (shared unless tunnel params are added)
     let mut direct: HashMap<QName, Rc<Seq>> = HashMap::new();
+    let tunnel = if params.iter().any(|(_, _, t)| *t) {
+        let mut tm = (*c.xs.tunnel).clone();
+        for (q, v, is_tunnel) in &params {
+            if *is_tunnel {
+                tm.insert(q.clone(), v.clone());
+            }
+        }
+        Rc::new(tm)
+    } else {
+        c.xs.tunnel.clone()
+    };
     for (q, v, is_tunnel) in &params {
-        if *is_tunnel {
-            tunnel.insert(q.clone(), v.clone());
-        } else {
+        if !*is_tunnel {
             direct.insert(q.clone(), v.clone());
         }
     }
-    let tunnel = Rc::new(tunnel);
     let frame = vec![empty_rc(); tpl.frame_size.max(1)];
     let saved_frame = std::mem::replace(&mut c.frame, frame);
     let saved_tunnel = std::mem::replace(&mut c.xs.tunnel, tunnel.clone());

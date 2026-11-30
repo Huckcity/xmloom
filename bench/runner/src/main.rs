@@ -150,6 +150,59 @@ fn main() {
             }
             println!("elapsed {:.1}s", start.elapsed().as_secs_f64());
         }
+        "profile" => {
+            // runner profile RULES FILES...
+            let rules = args[2].clone();
+            let files: Vec<String> = args[3..].to_vec();
+            let guard = pprof::ProfilerGuardBuilder::default().frequency(997).blocklist(&["libc", "libgcc", "pthread", "vdso"]).build().unwrap();
+            let ss = if rules.ends_with(".sch") {
+                xmloom::schematron::compile_schematron_file(std::path::Path::new(&rules), &Default::default()).unwrap().stylesheet
+            } else {
+                xmloom::xslt::compile_stylesheet_file(std::path::Path::new(&rules)).unwrap()
+            };
+            let t = Instant::now();
+            for _ in 0..3 {
+                for f in &files {
+                    let d = qt3::load_file(std::path::Path::new(f), None).unwrap();
+                    xmloom::schematron::validate_with(&ss, &d).unwrap();
+                }
+            }
+            eprintln!("validated in {:?}", t.elapsed());
+            if let Ok(report) = guard.report().build() {
+                let file = std::fs::File::create("/tmp/flame.svg").unwrap();
+                report.flamegraph(file).unwrap();
+                // text summary: self time per function
+                let mut selfc: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+                let mut incl: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+                let mut total = 0;
+                for (frames, count) in report.data.iter() {
+                    let count = *count as usize;
+                    total += count;
+                    let names: Vec<String> = frames.frames.iter().map(|f| f.first().map(|s| s.name()).unwrap_or_default()).collect();
+                    if let Some(first) = names.first() {
+                        *selfc.entry(first.clone()).or_default() += count;
+                    }
+                    let mut seen = std::collections::HashSet::new();
+                    for n in &names {
+                        if seen.insert(n.clone()) {
+                            *incl.entry(n.clone()).or_default() += count;
+                        }
+                    }
+                }
+                let mut v: Vec<_> = selfc.into_iter().collect();
+                v.sort_by(|a, b| b.1.cmp(&a.1));
+                println!("== self (total {})", total);
+                for (n, c) in v.iter().take(35) {
+                    println!("{:6.2}% {}", 100.0 * *c as f64 / total as f64, n);
+                }
+                let mut v: Vec<_> = incl.into_iter().collect();
+                v.sort_by(|a, b| b.1.cmp(&a.1));
+                println!("== inclusive");
+                for (n, c) in v.iter().take(60) {
+                    println!("{:6.2}% {}", 100.0 * *c as f64 / total as f64, n);
+                }
+            }
+        }
         _ => eprintln!("usage: runner qt3|qt3-set ..."),
     }
 }

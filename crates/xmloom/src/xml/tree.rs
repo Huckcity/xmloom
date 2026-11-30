@@ -134,9 +134,29 @@ pub struct Document {
     /// whether the root of this tree is a document node
     pub has_doc_node: bool,
     pub stripped: Cell<bool>,
+    /// lazily built element-name index: (namespace, local) -> sorted node indices
+    pub name_index: RefCell<Option<HashMap<(Rc<str>, Rc<str>), Rc<Vec<u32>>>>>,
 }
 
 impl Document {
+    /// Sorted indices of elements with the given expanded name.
+    pub fn elements_named(&self, ns: &str, local: &str) -> Rc<Vec<u32>> {
+        if self.name_index.borrow().is_none() {
+            let mut m: HashMap<(Rc<str>, Rc<str>), Vec<u32>> = HashMap::new();
+            for (i, n) in self.nodes.iter().enumerate() {
+                if n.kind == NodeKind::Element {
+                    if let Some(q) = &n.name {
+                        let key = (q.ns.clone().unwrap_or_else(|| Rc::from("")), q.local.clone());
+                        m.entry(key).or_default().push(i as u32);
+                    }
+                }
+            }
+            *self.name_index.borrow_mut() = Some(m.into_iter().map(|(k, v)| (k, Rc::new(v))).collect());
+        }
+        let idx = self.name_index.borrow();
+        let m = idx.as_ref().unwrap();
+        m.get(&(Rc::from(ns), Rc::from(local))).cloned().unwrap_or_default()
+    }
     pub fn root(self: &Rc<Self>) -> NodeRef {
         NodeRef { doc: self.clone(), idx: 0, sub: 0 }
     }
@@ -1008,6 +1028,7 @@ impl TreeBuilder {
             ns_nodes: RefCell::new(HashMap::new()),
             has_doc_node: has_doc,
             stripped: Cell::new(false),
+            name_index: RefCell::new(None),
         })
     }
     pub fn finish_with_roots(self) -> (Rc<Document>, Vec<u32>) {
