@@ -109,6 +109,24 @@ def main():
                         except Exception as e:
                             print('skip', f, e, file=sys.stderr)
         suites.append(('PEPPOL-BIS3-UBL', peppol_xsl, docs, os.path.join(CORPUS, 'peppol', 'rules', 'sch', 'PEPPOL-EN16931-UBL.sch')))
+        # Peppol BIS 3 CII rules
+        cdocs = []
+        for d in sorted(os.listdir(pdir)):
+            if d.startswith('unit-CII'):
+                for f in sorted(os.listdir(os.path.join(pdir, d))):
+                    if f.endswith('.xml'):
+                        try:
+                            cdocs.extend(extract_unit_tests(os.path.join(pdir, d, f), tmp))
+                        except Exception as e:
+                            print('skip', f, e, file=sys.stderr)
+        ciiex = os.path.join(CORPUS, 'en16931', 'cii', 'examples')
+        for f in sorted(os.listdir(ciiex)):
+            if f.endswith('.xml'):
+                cdocs.append({'file': os.path.join(ciiex, f), 'success': [], 'error': [], 'warning': [], 'source': 'en16931/cii/examples/' + f})
+        suites.append(('PEPPOL-BIS3-CII', os.path.join(ROOT, 'tools', 'peppol', 'PEPPOL-EN16931-CII.xsl'), cdocs, os.path.join(CORPUS, 'peppol', 'rules', 'sch', 'PEPPOL-EN16931-CII.sch')))
+        # CEN EN 16931 UBL rules from Schematron source (native compile vs SchXslt)
+        ubl_docs = [d for d in suites[0][2]]
+        suites.append(('CEN-EN16931-UBL-sch', os.path.join(ROOT, 'tools', 'peppol', 'CEN-EN16931-UBL.xsl'), ubl_docs, os.path.join(CORPUS, 'peppol', 'rules', 'sch', 'CEN-EN16931-UBL.sch')))
 
     results = {'suites': []}
     with PySaxonProcessor(license=False) as proc:
