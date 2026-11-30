@@ -69,6 +69,9 @@ struct Builder<'a> {
     accumulator_names: HashSet<QName>,
     mode_names: HashSet<QName>,
     module_imports: Vec<Vec<usize>>,
+    /// modes referenced by apply-templates (None = unnamed)
+    used_modes: Vec<Option<QName>>,
+    declared_modes: bool,
 }
 
 fn is_xsl(e: &NodeRef, local: &str) -> bool {
@@ -192,6 +195,8 @@ pub fn compile_stylesheet(text: &str, opts: &CompileOptions) -> XResult<Rc<Style
         accumulator_names: HashSet::new(),
         mode_names: HashSet::new(),
         module_imports: vec![],
+        used_modes: vec![],
+        declared_modes: false,
     };
     STATIC_VALS.with(|sv| sv.borrow_mut().clear());
     for (q, v) in &opts.static_params {
@@ -274,6 +279,10 @@ impl<'a> Builder<'a> {
         } else {
             if root.attribute("", "version").is_none() {
                 return serr("XTSE0010", "xsl:stylesheet requires a version attribute");
+            }
+            if module == 0 {
+                let dflt = is_xsl(root, "package");
+                self.declared_modes = get_attr(root, "declared-modes").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(dflt);
             }
             if let Some(v) = get_attr(root, "version") {
                 if let Ok(f) = v.trim().parse::<f64>() {
@@ -691,6 +700,7 @@ impl<'a> Builder<'a> {
         }
         // other declarations
         let mut template_order = 0usize;
+        let mut raw_maps: Vec<(QName, Vec<QName>, Vec<(char, String)>, i32)> = vec![];
         let mut output_seen: HashMap<Option<QName>, (i32, HashMap<String, String>)> =
             HashMap::new();
         for d in decls.iter() {
@@ -1037,34 +1047,28 @@ impl<'a> Builder<'a> {
                 "character-map" => {
                     let sc = self.static_sc(e);
                     let name = resolve_qname(&get_attr(e, "name").unwrap_or_default(), &sc, false)?;
-                    let mut m = HashMap::new();
+                    let mut uses = vec![];
                     if let Some(u) = get_attr(e, "use-character-maps") {
                         for tok in u.split_whitespace() {
-                            let q = resolve_qname(tok, &sc, false)?;
-                            if let Some(other) = ss.character_maps.get(&q) {
-                                for (k, v) in other {
-                                    m.insert(*k, v.clone());
-                                }
-                            }
+                            uses.push(resolve_qname(tok, &sc, false)?);
                         }
                     }
+                    let mut m = vec![];
                     for c in elem_children(e) {
                         if is_xsl(&c, "output-character") {
                             let ch = get_attr(&c, "character").unwrap_or_default();
                             let mut it = ch.chars();
-                            let k = it.next().ok_or_else(|| {
-                                XError::new("XTSE0020", "output-character requires a character")
-                            })?;
+                            let k = it.next().ok_or_else(|| XError::new("XTSE0020", "output-character requires a character"))?;
                             if it.next().is_some() {
-                                return serr(
-                                    "XTSE0020",
-                                    "output-character must be a single character",
-                                );
+                                return serr("XTSE0020", "output-character must be a single character");
                             }
-                            m.insert(k, get_attr(&c, "string").unwrap_or_default());
+                            m.push((k, get_attr(&c, "string").unwrap_or_default()));
                         }
                     }
-                    ss.character_maps.insert(name, m);
+                    if raw_maps.iter().any(|(n, _, _, p)| *n == name && *p == d.prec) {
+                        return serr("XTSE1580", format!("Duplicate character map {}", name.lexical()));
+                    }
+                    raw_maps.push((name, uses, m, d.prec));
                 }
                 "mode" => {
                     let sc = self.static_sc(e);
@@ -1176,6 +1180,40 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        // character maps (resolved after all declarations, highest precedence wins)
+        {
+            let mut best: HashMap<QName, usize> = HashMap::new();
+            for (i, (n, _, _, p)) in raw_maps.iter().enumerate() {
+                match best.get(n) {
+                    Some(&j) if raw_maps[j].3 > *p => {}
+                    _ => {
+                        best.insert(n.clone(), i);
+                    }
+                }
+            }
+            fn resolve_map(n: &QName, raw: &[(QName, Vec<QName>, Vec<(char, String)>, i32)], best: &HashMap<QName, usize>, stack: &mut Vec<QName>) -> XResult<HashMap<char, String>> {
+                if stack.contains(n) {
+                    return serr("XTSE1600", format!("Circular character map {}", n.lexical()));
+                }
+                let i = *best.get(n).ok_or_else(|| XError::new("XTSE1590", format!("Unknown character map {}", n.lexical())))?;
+                stack.push(n.clone());
+                let mut m = HashMap::new();
+                for u in &raw[i].1 {
+                    for (k, v) in resolve_map(u, raw, best, stack)? {
+                        m.insert(k, v);
+                    }
+                }
+                for (k, v) in &raw[i].2 {
+                    m.insert(*k, v.clone());
+                }
+                stack.pop();
+                Ok(m)
+            }
+            for n in best.keys() {
+                let m = resolve_map(n, &raw_maps, &best, &mut vec![])?;
+                ss.character_maps.insert(n.clone(), m);
+            }
+        }
         // outputs
         for (name, (_, attrs)) in output_seen {
             let sp = build_ser_params(&attrs, &ss.character_maps)?;
@@ -1258,7 +1296,24 @@ impl<'a> Builder<'a> {
                 md.on_no_match = "text-only-copy".into();
             }
         }
-        // validate modes used in apply-templates (XTSE3085 when unnamed mode not declared etc.)
+        // declared-modes: every mode used must be declared with xsl:mode
+        if self.declared_modes {
+            let declared = |m: &Option<QName>| ss.modes.get(m).map(|d| d.declared).unwrap_or(false);
+            for t in &ss.templates {
+                if t.pattern.is_some() && !t.all_modes {
+                    for m in &t.modes {
+                        if !declared(m) {
+                            return serr("XTSE3085", format!("Mode {} is used but not declared (declared-modes=yes)", m.as_ref().map(|q| q.lexical()).unwrap_or_else(|| "#unnamed".into())));
+                        }
+                    }
+                }
+            }
+            for m in &self.used_modes {
+                if !declared(m) {
+                    return serr("XTSE3085", format!("Mode {} is used but not declared (declared-modes=yes)", m.as_ref().map(|q| q.lexical()).unwrap_or_else(|| "#unnamed".into())));
+                }
+            }
+        }
         ss.sc = base;
         let _ = seen_modes;
         Ok(Rc::new(ss))
@@ -1354,7 +1409,7 @@ impl<'a> Builder<'a> {
                 let body = self.compile_body(e, base, scope)?;
                 Ok(match as_type {
                     Some(t) => VarValue::Seq(body, t),
-                    None => VarValue::Tree(body),
+                    None => VarValue::Tree(body, e.base_uri().map(|b| Rc::from(b.as_str()))),
                 })
             }
         }
@@ -2231,6 +2286,11 @@ impl<'a> Builder<'a> {
                     },
                     m => m,
                 };
+                match &mode {
+                    ModeRef::Named(q) => self.used_modes.push(Some(q.clone())),
+                    ModeRef::Unnamed => self.used_modes.push(None),
+                    _ => {}
+                }
                 for c in elem_children(e) {
                     if !is_xsl(&c, "sort") && !is_xsl(&c, "with-param") && !is_xsl(&c, "fallback") {
                         return serr(

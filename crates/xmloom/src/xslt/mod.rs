@@ -71,7 +71,7 @@ pub struct WithParam {
 pub enum VarValue {
     Select(Expr, Option<SeqType>),
     /// body evaluated to a temporary tree (document node) when no `as`
-    Tree(Body),
+    Tree(Body, Option<Rc<str>>),
     /// body evaluated as a sequence with type
     Seq(Body, SeqType),
     Empty(Option<SeqType>),

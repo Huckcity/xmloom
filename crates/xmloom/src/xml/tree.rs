@@ -263,6 +263,11 @@ impl NodeRef {
         }
     }
     fn ns_entry(&self) -> (Rc<str>, Rc<str>) {
+        if self.sub == 0 {
+            // free-standing namespace node
+            let d = self.data();
+            return (d.name.as_ref().map(|q| q.local.clone()).unwrap_or_else(|| Rc::from("")), d.value.clone());
+        }
         let list = self.namespace_list();
         list[(self.sub - 1) as usize].clone()
     }

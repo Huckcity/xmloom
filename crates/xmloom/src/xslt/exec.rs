@@ -984,15 +984,20 @@ pub fn eval_var_value(c: &mut Ctx, v: &VarValue, _global: bool) -> XResult<Seq> 
                 None => Ok(r),
             }
         }
-        VarValue::Tree(body) => {
+        VarValue::Tree(body, base) => {
             c.xs.out.push_document();
             c.xs.temp_output += 1;
             let r = exec_body(c, body);
             c.xs.temp_output -= 1;
             let d = c.xs.out.pop_document();
             r?;
-            if let Some(b) = c.env.static_base_uri.clone() {
-                *d.base_uri.borrow_mut() = Some(Rc::from(b.as_str()));
+            match base {
+                Some(b) => *d.base_uri.borrow_mut() = Some(b.clone()),
+                None => {
+                    if let Some(b) = c.env.static_base_uri.clone() {
+                        *d.base_uri.borrow_mut() = Some(Rc::from(b.as_str()));
+                    }
+                }
             }
             Ok(vec![Item::Node(d.root())])
         }
