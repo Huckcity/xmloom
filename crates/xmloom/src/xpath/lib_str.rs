@@ -338,7 +338,7 @@ pub fn register(r: &mut Reg) {
         Ok(arg_str(a, 0)
             .split([' ', '\t', '\n', '\r'])
             .filter(|x| !x.is_empty())
-            .map(|x| Item::str(x))
+            .map(Item::str)
             .collect())
     });
     r.f(

@@ -476,7 +476,7 @@ pub fn base64_encode(b: &[u8]) -> String {
 
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
     let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    if s.len() % 4 != 0 {
+    if !s.len().is_multiple_of(4) {
         return None;
     }
     let val = |c: u8| -> Option<u32> {
@@ -770,7 +770,7 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
         }
         HexBinary => {
             let tr = ws_trim(s);
-            if tr.len() % 2 != 0 || !tr.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if !tr.len().is_multiple_of(2) || !tr.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(bad());
             }
             let bytes: Vec<u8> = (0..tr.len())
@@ -812,13 +812,7 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
                 format!("Cannot cast to abstract type xs:{}", t.local_name()),
             ))
             .map(|x: Atomic| x)
-            .or_else(|e| {
-                if src.to_str().is_empty() {
-                    Err(e)
-                } else {
-                    Err(e)
-                }
-            })
+            .map_err(|e| if src.to_str().is_empty() { e } else { e })
         }
     })
 }
@@ -890,10 +884,8 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
     // from string-like: parse lexical form
     match v {
         Atomic::String(s, _) | Atomic::Untyped(s) => {
-            if t == QName || t == Notation {
-                if matches!(v, Atomic::Untyped(_)) {
-                    // XPath 3.1 allows casting untypedAtomic to QName only via string
-                }
+            if (t == QName || t == Notation) && matches!(v, Atomic::Untyped(_)) {
+                // XPath 3.1 allows casting untypedAtomic to QName only via string
             }
             return cast_from_string(s, t, ns);
         }
@@ -907,15 +899,14 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
             Atomic::Untyped(s)
         });
     }
-    if t.derives_from(String) {
-        if matches!(
+    if t.derives_from(String)
+        && (matches!(
             v,
             Atomic::QName(_) | Atomic::Notation(_) | Atomic::AnyURI(_)
-        ) || true
-        {
-            let s = v.to_string_owned();
-            return cast_from_string(&s, t, ns).map_err(|e| if e.is("FORG0001") { e } else { e });
-        }
+        ) || true)
+    {
+        let s = v.to_string_owned();
+        return cast_from_string(&s, t, ns).map_err(|e| if e.is("FORG0001") { e } else { e });
     }
     let x = |e: &str| -> XError {
         XError::new(

@@ -99,12 +99,6 @@ impl Out {
         }
     }
 
-    fn reset_atomic(&mut self) {
-        if let Some(Frame::Tree { prev_atomic, .. }) = self.frames.last_mut() {
-            *prev_atomic = false;
-        }
-    }
-
     /// Append an item to the current output.
     pub fn item(&mut self, it: Item) -> XResult<()> {
         match self.top() {

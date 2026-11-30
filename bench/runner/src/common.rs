@@ -19,5 +19,5 @@ pub fn doc_elem(d: &Rc<Document>) -> NodeRef {
 }
 
 thread_local! {
-    pub static CUR_DIR: std::cell::RefCell<std::path::PathBuf> = std::cell::RefCell::new(std::path::PathBuf::new());
+    pub static CUR_DIR: std::cell::RefCell<std::path::PathBuf> = const { std::cell::RefCell::new(std::path::PathBuf::new()) };
 }

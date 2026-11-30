@@ -633,7 +633,7 @@ fn sort_fn(
     for it in items {
         let k = match &key {
             Some(f) => atomize(&c.call_item(f, vec![vec![it.clone()]])?)?,
-            None => atomize(&[it.clone()])?,
+            None => atomize(std::slice::from_ref(it))?,
         };
         keyed.push((k, it.clone()));
     }

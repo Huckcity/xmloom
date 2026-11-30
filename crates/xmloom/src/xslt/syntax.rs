@@ -547,20 +547,22 @@ pub fn check_element(e: &NodeRef) -> XResult<()> {
                     return Err(XError::new("XTSE0020", "Invalid default-validation"));
                 }
             }
-            "version" if !matches!(local, "stylesheet" | "transform" | "package") => {
-                if v.trim().parse::<f64>().is_err() {
-                    return Err(XError::new("XTSE0110", format!("Invalid version '{}'", v)));
-                }
+            "version"
+                if !matches!(local, "stylesheet" | "transform" | "package")
+                    && v.trim().parse::<f64>().is_err() =>
+            {
+                return Err(XError::new("XTSE0110", format!("Invalid version '{}'", v)));
             }
             _ => {}
         }
-        if (base == "validation" || base == "type") && !fwd {
-            if base == "type" || matches!(v.trim(), "strict" | "lax") {
-                return Err(XError::new(
-                    "XTSE1660",
-                    "Schema validation is not supported by a non-schema-aware processor",
-                ));
-            }
+        if (base == "validation" || base == "type")
+            && !fwd
+            && (base == "type" || matches!(v.trim(), "strict" | "lax"))
+        {
+            return Err(XError::new(
+                "XTSE1660",
+                "Schema validation is not supported by a non-schema-aware processor",
+            ));
         }
     }
     for (n, _, req) in sp {

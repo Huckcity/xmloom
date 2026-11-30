@@ -154,8 +154,6 @@ pub struct Parser<'a> {
     pos: usize,
     pub sc: &'a StaticContext,
     pub scope: &'a mut VarScope,
-    /// stop parsing at '}' (for AVTs / text value templates)
-    depth: usize,
 }
 
 fn perr<T>(msg: impl Into<String>) -> XResult<T> {
@@ -190,7 +188,6 @@ pub fn parse_xpath(s: &str, sc: &StaticContext, scope: &mut VarScope) -> XResult
         pos: 0,
         sc,
         scope,
-        depth: 0,
     };
     let e = p.expr()?;
     p.ws()?;
@@ -216,7 +213,6 @@ pub fn parse_xpath_until_brace(
         pos: start,
         sc,
         scope,
-        depth: 0,
     };
     p.ws()?;
     if p.peek() == Some('}') {
@@ -237,7 +233,6 @@ pub fn parse_sequence_type(s: &str, sc: &StaticContext) -> XResult<SeqType> {
         pos: 0,
         sc,
         scope: &mut scope,
-        depth: 0,
     };
     let t = p.sequence_type()?;
     p.ws()?;
@@ -257,7 +252,6 @@ pub fn parse_item_type(s: &str, sc: &StaticContext) -> XResult<ItemType> {
         pos: 0,
         sc,
         scope: &mut scope,
-        depth: 0,
     };
     let t = p.item_type()?;
     p.ws()?;
@@ -524,18 +518,6 @@ impl<'a> Parser<'a> {
         self.pos += kw.len();
         self.ws()?;
         let r = self.peek() == Some('(');
-        self.pos = save;
-        Ok(r)
-    }
-    fn lookahead_brace(&mut self, kw: &str) -> XResult<bool> {
-        self.ws()?;
-        if !self.at_kw(kw)? {
-            return Ok(false);
-        }
-        let save = self.pos;
-        self.pos += kw.len();
-        self.ws()?;
-        let r = self.peek() == Some('{');
         self.pos = save;
         Ok(r)
     }

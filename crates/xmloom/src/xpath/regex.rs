@@ -10,7 +10,6 @@ enum ClassItem {
     Cat(String, bool),
     Block(String, bool),
     Multi(char), // s S d D w W i I c C
-    Sub(Box<Class>),
 }
 
 #[derive(Clone, Debug)]
@@ -177,8 +176,8 @@ impl P {
                     let min: u32 = n
                         .parse()
                         .map_err(|_| XError::new("FORX0002", "quantifier too large"))?;
-                    let max;
-                    if self.peek() == Some(',') {
+
+                    let max = if self.peek() == Some(',') {
                         self.i += 1;
                         let mut m = String::new();
                         while let Some(c) = self.peek() {
@@ -189,17 +188,17 @@ impl P {
                                 break;
                             }
                         }
-                        max = if m.is_empty() {
+                        if m.is_empty() {
                             None
                         } else {
                             Some(
                                 m.parse::<u32>()
                                     .map_err(|_| XError::new("FORX0002", "quantifier too large"))?,
                             )
-                        };
+                        }
                     } else {
-                        max = Some(min);
-                    }
+                        Some(min)
+                    };
                     if self.next() != Some('}') {
                         return rxerr("Invalid quantifier");
                     }
@@ -401,7 +400,7 @@ impl P {
                 match n {
                     Node::Char(ch) => start = Some(ch),
                     Node::Class(inner) => {
-                        cl.items.extend(inner.items.into_iter());
+                        cl.items.extend(inner.items);
                         continue;
                     }
                     _ => return rxerr("Invalid escape in character class"),
@@ -597,7 +596,6 @@ impl Class {
             ClassItem::Cat(n, neg) => cat_matches(n, c) != *neg,
             ClassItem::Block(n, neg) => block_matches(n, c) != *neg,
             ClassItem::Multi(x) => multi_matches(*x, c),
-            ClassItem::Sub(cl) => cl.matches_raw(c),
         });
         if self.neg {
             m = !m;

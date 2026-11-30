@@ -1079,12 +1079,12 @@ impl Ctx {
                 out.extend(nodes);
             }
             let need_sort = !single || axis.is_reverse();
-            if need_sort && out.len() > 1 {
-                if !(matches!(axis, Axis::Child | Axis::Attribute | Axis::SelfAxis)
+            if need_sort
+                && out.len() > 1
+                && !(matches!(axis, Axis::Child | Axis::Attribute | Axis::SelfAxis)
                     && is_sorted_unique(&out))
-                {
-                    sort_dedup(&mut out);
-                }
+            {
+                sort_dedup(&mut out);
             }
             return Ok(out.into_iter().map(Item::Node).collect());
         }

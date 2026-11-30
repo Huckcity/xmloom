@@ -549,14 +549,14 @@ impl NodeRef {
                 if let Some(a) = n.attribute(XML_NS, "base") {
                     bases.push(a.data().value.clone());
                 }
-            } else if k == NodeKind::Attribute
+            } else if (k == NodeKind::Attribute
                 || k == NodeKind::Text
                 || k == NodeKind::Comment
-                || k == NodeKind::Namespace
+                || k == NodeKind::Namespace)
+                && first
+                && k == NodeKind::Namespace
             {
-                if first && k == NodeKind::Namespace {
-                    return None;
-                }
+                return None;
             }
             first = false;
             if n.parent().is_none() {
@@ -839,7 +839,7 @@ impl TreeBuilder {
                 .iter()
                 .rev()
                 .find(|(_, p, u)| {
-                    !p.is_empty() && &**u == uri && self.scope_lookup(p).as_deref() == Some(&uri)
+                    !p.is_empty() && **u == uri && self.scope_lookup(p).as_deref() == Some(&uri)
                 })
                 .map(|(_, p, _)| p.clone());
             if let Some(p) = found {

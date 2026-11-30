@@ -516,7 +516,7 @@ impl<'a> Serializer<'a> {
             ));
         }
         let raw = html && (lname == "script" || lname == "style");
-        let cdata = self.p.cdata_section_elements.iter().any(|q| *q == name);
+        let cdata = self.p.cdata_section_elements.contains(&name);
         let indent_children = self.p.indent
             && !children
                 .iter()
@@ -846,7 +846,7 @@ fn adaptive_item(i: &Item, p: &SerParams, out: &mut String) -> XResult<()> {
                 np.method = Method::Xml;
                 np.omit_xml_declaration = true;
                 np.item_separator = None;
-                out.push_str(&serialize(&[i.clone()], &np)?);
+                out.push_str(&serialize(std::slice::from_ref(i), &np)?);
             }
         }
         Item::Map(m) => {

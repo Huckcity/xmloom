@@ -1,3 +1,22 @@
+#![allow(
+    clippy::should_implement_trait,
+    clippy::type_complexity,
+    clippy::large_enum_variant,
+    clippy::mutable_key_type,
+    clippy::if_same_then_else,
+    clippy::too_many_arguments,
+    clippy::field_reassign_with_default,
+    clippy::never_loop,
+    clippy::match_like_matches_macro,
+    clippy::collapsible_if,
+    clippy::collapsible_else_if,
+    clippy::new_without_default,
+    clippy::only_used_in_recursion,
+    clippy::manual_strip,
+    clippy::redundant_guards,
+    clippy::while_let_loop,
+    clippy::needless_range_loop
+)]
 mod common;
 mod qt3;
 mod xslt30;
@@ -258,13 +277,13 @@ fn main() {
                     }
                 }
                 let mut v: Vec<_> = selfc.into_iter().collect();
-                v.sort_by(|a, b| b.1.cmp(&a.1));
+                v.sort_by_key(|x| std::cmp::Reverse(x.1));
                 println!("== self (total {})", total);
                 for (n, c) in v.iter().take(35) {
                     println!("{:6.2}% {}", 100.0 * *c as f64 / total as f64, n);
                 }
                 let mut v: Vec<_> = incl.into_iter().collect();
-                v.sort_by(|a, b| b.1.cmp(&a.1));
+                v.sort_by_key(|x| std::cmp::Reverse(x.1));
                 println!("== inclusive");
                 for (n, c) in v.iter().take(60) {
                     println!("{:6.2}% {}", 100.0 * *c as f64 / total as f64, n);

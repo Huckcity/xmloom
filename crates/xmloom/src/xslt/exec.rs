@@ -16,16 +16,12 @@ use crate::xpath::func::{FnKind, Function};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+#[derive(Default)]
 pub enum IterSignal {
+    #[default]
     None,
     Next(Vec<(usize, Seq)>),
     Break,
-}
-
-impl Default for IterSignal {
-    fn default() -> Self {
-        IterSignal::None
-    }
 }
 
 #[derive(Default)]
@@ -172,7 +168,7 @@ impl Transform {
             ctx.xs.global_context = gci.clone();
         }
         if let (Some(t), Some(g)) = (&ss.global_context_item_type, &ctx.xs.global_context) {
-            if !t.matches(&[g.clone()]) {
+            if !t.matches(std::slice::from_ref(g)) {
                 return Err(XError::new(
                     "XTTE0590",
                     "Global context item does not match required type",
@@ -673,7 +669,7 @@ fn find_rule(
     };
     let generic = &md.generic;
     let (mut i, mut j, mut k) = (0, 0, 0);
-    let saved_cur = std::mem::replace(&mut c.xs.current_item, Some(item.clone()));
+    let saved_cur = c.xs.current_item.replace(item.clone());
     let mut result = Ok(None);
     loop {
         let a = named.get(i).copied().unwrap_or(usize::MAX);
@@ -866,7 +862,7 @@ pub fn invoke_template(c: &mut Ctx, t: usize, params: Params, _x: Option<()>) ->
     } else if let Some(ct) = &tpl.context_item_type {
         match &c.focus {
             Some(f) => {
-                if !ct.matches(&[f.item.clone()]) {
+                if !ct.matches(std::slice::from_ref(&f.item)) {
                     c.depth -= 1;
                     return Err(XError::new(
                         "XTTE3090",
@@ -1551,10 +1547,7 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                                 c.xs.out.item(Item::Node(d.root()))
                             }
                         }
-                        _ => {
-                            let r = c.xs.out.copy_node(n, true);
-                            r
-                        }
+                        _ => c.xs.out.copy_node(n, true),
                     },
                     other => c.xs.out.item(other.clone()),
                 }

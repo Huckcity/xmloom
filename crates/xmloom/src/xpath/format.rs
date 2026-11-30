@@ -476,7 +476,7 @@ pub fn format_digits(n: i128, p: &DigitPattern) -> String {
         let pos_from_right = len - 1 - i; // digits already emitted to the right
         if pos_from_right > 0 {
             if let Some((g, ch)) = p.regular {
-                if pos_from_right % g == 0 {
+                if pos_from_right.is_multiple_of(g) {
                     out.push(ch);
                 }
             } else if let Some((_, ch)) = p.groups.iter().find(|(gp, _)| *gp == pos_from_right) {
@@ -912,7 +912,7 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
                 .saturating_sub(*sp.int_groups.last().unwrap())
                 <= g
                 || true);
-        if ok && sp.int_groups.len() >= 1 {
+        if ok && !sp.int_groups.is_empty() {
             Some(g)
         } else {
             None
@@ -925,7 +925,7 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
         let from_right = n - 1 - i;
         if from_right > 0 {
             let insert = match regular {
-                Some(g) => from_right % g == 0,
+                Some(g) => from_right.is_multiple_of(g),
                 None => sp.int_groups.contains(&from_right),
             };
             if insert {
@@ -1491,7 +1491,7 @@ fn format_tz(tz: Option<i16>, comp: char, pres: &str) -> XResult<String> {
             if h > 0 && h <= 12 {
                 return Ok(letters.chars().nth((h - 1) as usize).unwrap().to_string());
             }
-            if h < 0 && h >= -12 {
+            if (-12..0).contains(&h) {
                 return Ok(neg.chars().nth((-h - 1) as usize).unwrap().to_string());
             }
         }

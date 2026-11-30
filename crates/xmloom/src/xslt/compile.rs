@@ -1128,9 +1128,7 @@ impl<'a> Builder<'a> {
             let sp = build_ser_params(&attrs, &ss.character_maps)?;
             ss.outputs.insert(name, sp);
         }
-        if !ss.outputs.contains_key(&None) {
-            ss.outputs.insert(None, SerParams::default());
-        }
+        ss.outputs.entry(None).or_default();
         // modes & rules
         let mut seen_modes: HashSet<Option<QName>> = HashSet::new();
         for (ti, t) in ss.templates.iter().enumerate() {
@@ -1181,7 +1179,7 @@ impl<'a> Builder<'a> {
         if let Some(dm) = ss.default_mode.clone() {
             ss.modes.entry(Some(dm)).or_default();
         }
-        for (_, md) in ss.modes.iter_mut() {
+        for md in ss.modes.values_mut() {
             md.rules.extend(all_rules.iter().cloned());
             // sort by precedence desc, priority desc, order desc
             md.rules.sort_by(|a, b| {

@@ -109,7 +109,7 @@ impl DT {
         let (y, m, d) = civil_from_days(days as i64);
         let hour = (rem / 3600) as u8;
         let minute = ((rem % 3600) / 60) as u8;
-        let s = (rem % 60) as i128;
+        let s = rem % 60;
         DT {
             year: y,
             month: m,
@@ -453,10 +453,8 @@ pub fn parse_duration(s: &str, kind: DurKind) -> Option<Duration> {
                 return None;
             }
         }
-        DurKind::DayTime => {
-            if date.contains('Y') || date.contains('M') {
-                return None;
-            }
+        DurKind::DayTime if (date.contains('Y') || date.contains('M')) => {
+            return None;
         }
         _ => {}
     }

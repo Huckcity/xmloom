@@ -14,8 +14,6 @@ use xmloom::xpath::eval::*;
 use xmloom::xpath::parser::*;
 use xmloom::xpath::XPath;
 
-pub const NS: &str = "http://www.w3.org/2010/09/qt-fots-catalog";
-
 #[derive(Clone, Default)]
 pub struct Env {
     pub sources: Vec<(String, PathBuf, Option<String>)>, // role, file, uri

@@ -410,7 +410,7 @@ fn parse_ietf(s: &str) -> XResult<DT> {
             p += 1;
         }
     }
-    let mut day = 0u32;
+    let day: u32;
     let month;
     let year: i64;
     let mut hour = 0u32;

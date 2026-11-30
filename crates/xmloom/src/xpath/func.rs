@@ -344,16 +344,16 @@ fn build_registry() -> Registry {
     let mut variadic = HashMap::new();
     for d in defs.iter() {
         if d.variadic {
-            variadic.insert(d.name.clone(), &*d);
+            variadic.insert(d.name.clone(), d);
         } else {
-            map.insert((d.name.clone(), d.params.len()), &*d);
+            map.insert((d.name.clone(), d.params.len()), d);
         }
     }
     let mut cm = HashMap::new();
     for d in ctors.iter() {
-        cm.insert(d.ctor.unwrap(), &*d);
+        cm.insert(d.ctor.unwrap(), d);
         if d.ctor.unwrap() != AT::Error {
-            map.entry((d.name.clone(), 1)).or_insert(&*d);
+            map.entry((d.name.clone(), 1)).or_insert(d);
         }
     }
     // constructor function implementation is a cast; patch imp via a generic function

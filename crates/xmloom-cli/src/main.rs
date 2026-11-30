@@ -1,4 +1,23 @@
 //! xmloom command line: Saxon-compatible transform flags, XPath evaluation, Schematron validation.
+#![allow(
+    clippy::should_implement_trait,
+    clippy::type_complexity,
+    clippy::large_enum_variant,
+    clippy::mutable_key_type,
+    clippy::if_same_then_else,
+    clippy::too_many_arguments,
+    clippy::field_reassign_with_default,
+    clippy::never_loop,
+    clippy::match_like_matches_macro,
+    clippy::collapsible_if,
+    clippy::collapsible_else_if,
+    clippy::new_without_default,
+    clippy::only_used_in_recursion,
+    clippy::manual_strip,
+    clippy::redundant_guards,
+    clippy::while_let_loop,
+    clippy::needless_range_loop
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

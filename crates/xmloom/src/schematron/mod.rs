@@ -575,23 +575,23 @@ pub fn schematron_to_xslt(text: &str, opts: &SchematronOptions) -> XResult<Strin
             x.push('\n');
         }
     }
-    let mut emit_let =
-        |x: &mut String, l: &(String, Option<String>, Option<String>)| match (&l.1, &l.2) {
-            (Some(v), _) => x.push_str(&format!(
-                "<xsl:variable name=\"{}\" select=\"{}\"/>\n",
-                esc_attr(&l.0),
-                esc_attr(v)
-            )),
-            (None, Some(c)) => x.push_str(&format!(
-                "<xsl:variable name=\"{}\">{}</xsl:variable>\n",
-                esc_attr(&l.0),
-                c
-            )),
-            _ => x.push_str(&format!(
-                "<xsl:variable name=\"{}\" select=\"()\"/>\n",
-                esc_attr(&l.0)
-            )),
-        };
+    let emit_let = |x: &mut String, l: &(String, Option<String>, Option<String>)| match (&l.1, &l.2)
+    {
+        (Some(v), _) => x.push_str(&format!(
+            "<xsl:variable name=\"{}\" select=\"{}\"/>\n",
+            esc_attr(&l.0),
+            esc_attr(v)
+        )),
+        (None, Some(c)) => x.push_str(&format!(
+            "<xsl:variable name=\"{}\">{}</xsl:variable>\n",
+            esc_attr(&l.0),
+            c
+        )),
+        _ => x.push_str(&format!(
+            "<xsl:variable name=\"{}\" select=\"()\"/>\n",
+            esc_attr(&l.0)
+        )),
+    };
     for c in elems(&schema) {
         if is_sch(&c, "let") {
             let value = attr(&c, "value");

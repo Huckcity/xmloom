@@ -108,10 +108,8 @@ pub fn decode_bytes(b: &[u8]) -> Result<String, String> {
                 "iso-8859-1" | "latin1" | "latin-1" | "iso_8859-1" | "windows-1252" | "cp1252" => {
                     return Ok(b.iter().map(|&c| c as char).collect());
                 }
-                "us-ascii" | "ascii" => {
-                    if b.iter().any(|&c| c > 127) {
-                        return Err("non-ASCII byte in US-ASCII document".into());
-                    }
+                "us-ascii" | "ascii" if b.iter().any(|&c| c > 127) => {
+                    return Err("non-ASCII byte in US-ASCII document".into());
                 }
                 _ => {}
             }
@@ -535,18 +533,18 @@ impl<'a> P<'a> {
                     ent = Entity::Internal(v);
                 } else {
                     let mut public = None;
-                    let system;
-                    if q.eat("SYSTEM") {
+
+                    let system = if q.eat("SYSTEM") {
                         q.ws();
-                        system = q.quoted()?;
+                        q.quoted()?
                     } else if q.eat("PUBLIC") {
                         q.ws();
                         public = Some(q.quoted()?);
                         q.ws();
-                        system = q.quoted()?;
+                        q.quoted()?
                     } else {
                         return Err("bad entity declaration".into());
-                    }
+                    };
                     q.ws();
                     if q.eat("NDATA") {
                         q.ws();
@@ -633,13 +631,10 @@ impl<'a> P<'a> {
                     Some(Entity::Internal(v)) => {
                         self.parse_dtd_decls(&v, base.clone())?;
                     }
-                    Some(Entity::External { system, base: eb }) => {
-                        if self.opts.load_external {
-                            if let Some(t) = self.load_external(&system, eb.as_deref()) {
-                                let nb =
-                                    eb.as_deref().and_then(|b| crate::uri::resolve(&system, b));
-                                self.parse_dtd_decls(&t, nb)?;
-                            }
+                    Some(Entity::External { system, base: eb }) if self.opts.load_external => {
+                        if let Some(t) = self.load_external(&system, eb.as_deref()) {
+                            let nb = eb.as_deref().and_then(|b| crate::uri::resolve(&system, b));
+                            self.parse_dtd_decls(&t, nb)?;
                         }
                     }
                     _ => {}
@@ -689,9 +684,8 @@ impl<'a> P<'a> {
                 .ok_or("unterminated reference in entity value")?;
             let name = &after[..e];
             if c == b'%' {
-                match self.dtd.borrow().pentities.get(name) {
-                    Some(Entity::Internal(t)) => out.push_str(t),
-                    _ => {}
+                if let Some(Entity::Internal(t)) = self.dtd.borrow().pentities.get(name) {
+                    out.push_str(t)
                 }
             } else if let Some(num) = name.strip_prefix('#') {
                 let cp = if let Some(h) = num.strip_prefix('x') {
@@ -1068,7 +1062,7 @@ impl<'a> P<'a> {
                             }
                             None => return Err(format!("undeclared entity '{}'", name)),
                         };
-                        if self.entity_stack.iter().any(|n| *n == name) {
+                        if self.entity_stack.contains(&name) {
                             return Err(format!("recursive entity '{}'", name));
                         }
                         self.expansion += repl.len();

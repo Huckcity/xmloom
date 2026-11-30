@@ -554,10 +554,8 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
                 t.initial_function = Some((q, args));
                 raw_result = true;
             }
-            "output" => {
-                if attr(&c, "tree").as_deref() == Some("no") {
-                    raw_result = true;
-                }
+            "output" if attr(&c, "tree").as_deref() == Some("no") => {
+                raw_result = true;
             }
             _ => {}
         }
@@ -611,7 +609,7 @@ fn check(e: &NodeRef, outcome: &XResult<Outcome>, test: &NodeRef) -> (bool, Stri
             let code = attr(e, "code").unwrap_or_default();
             match outcome {
                 Err(err) => {
-                    let c = code.split(':').last().unwrap_or("");
+                    let c = code.split(':').next_back().unwrap_or("");
                     if code == "*" || &*err.code.local == c {
                         (true, String::new())
                     } else {
