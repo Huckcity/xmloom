@@ -6,3 +6,4 @@ bench/results/
 bench/tools/
 *.pyc
 web/pkg/
+bench/perf/
