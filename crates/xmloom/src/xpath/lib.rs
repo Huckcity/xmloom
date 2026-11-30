@@ -325,7 +325,6 @@ pub fn register(r: &mut Reg) {
 
 trait CtxExt {
     fn context_node_or_err(&self) -> XResult<NodeRef>;
-    fn static_base_uri(&self) -> Option<String>;
 }
 impl CtxExt for Ctx {
     fn context_node_or_err(&self) -> XResult<NodeRef> {
@@ -334,9 +333,6 @@ impl CtxExt for Ctx {
             Some(_) => Err(XError::new("XPTY0004", "The context item is not a node")),
             None => Err(xpdy0002()),
         }
-    }
-    fn static_base_uri(&self) -> Option<String> {
-        self.env.static_base_uri.clone()
     }
 }
 
@@ -528,7 +524,7 @@ pub fn get_collation(c: &Ctx, uri: Option<&str>) -> XResult<Collation> {
             let resolved = if crate::uri::is_absolute(u) {
                 u.to_string()
             } else {
-                match &c.env.static_base_uri {
+                match &c.static_base_uri() {
                     Some(b) => crate::uri::resolve(u, b).unwrap_or(u.to_string()),
                     None => u.to_string(),
                 }

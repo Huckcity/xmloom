@@ -113,6 +113,8 @@ pub struct Ctx {
     pub xslt: Option<Rc<crate::xslt::Stylesheet>>,
     pub xs: crate::xslt::exec::XsltState,
     pub depth: usize,
+    /// static base URI override for the expression being evaluated
+    pub static_base: Option<Rc<str>>,
 }
 
 thread_local! {
@@ -129,7 +131,7 @@ pub fn xpdy0002() -> XError {
 
 impl Ctx {
     pub fn new(env: Rc<DynEnv>) -> Ctx {
-        Ctx { focus: None, frame: Vec::new(), globals: Vec::new(), env, xslt: None, xs: Default::default(), depth: 0 }
+        Ctx { focus: None, frame: Vec::new(), globals: Vec::new(), env, xslt: None, xs: Default::default(), depth: 0, static_base: None }
     }
     pub fn set_frame_size(&mut self, n: usize) {
         let e = empty_rc();
@@ -149,6 +151,12 @@ impl Ctx {
         match self.context_item()? {
             Item::Node(n) => Ok(n.clone()),
             _ => Err(XError::new("XPTY0004", "The context item is not a node")),
+        }
+    }
+    pub fn static_base_uri(&self) -> Option<String> {
+        match &self.static_base {
+            Some(b) => Some(b.to_string()),
+            None => self.env.static_base_uri.clone(),
         }
     }
     pub fn cmp_ctx(&self) -> CmpCtx<'_> {
@@ -555,6 +563,12 @@ impl Ctx {
                 Ok(out)
             }
             Expr::Xslt(i) => crate::xslt::exec::eval_xslt_expr(self, *i),
+            Expr::WithBase(b, inner) => {
+                let saved = self.static_base.replace(b.clone());
+                let r = self.eval(inner);
+                self.static_base = saved;
+                r
+            }
         }
     }
 

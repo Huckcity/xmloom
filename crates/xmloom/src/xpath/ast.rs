@@ -147,4 +147,6 @@ pub enum Expr {
     UnaryLookup(KeySpec),
     /// XSLT: a sequence constructor evaluated in expression context (used by xsl:function etc.)
     Xslt(usize),
+    /// evaluate with a specific static base URI (for base-URI-sensitive functions)
+    WithBase(Rc<str>, Box<Expr>),
 }

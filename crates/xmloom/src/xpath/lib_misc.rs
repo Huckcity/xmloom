@@ -20,7 +20,7 @@ pub fn resolve_against_base(c: &Ctx, uri: &str) -> XResult<String> {
     if crate::uri::is_absolute(uri) {
         return Ok(uri.to_string());
     }
-    match &c.env.static_base_uri {
+    match &c.static_base_uri() {
         Some(b) => crate::uri::resolve(uri, b).ok_or_else(|| XError::new("FODC0005", format!("Cannot resolve '{}'", uri))),
         None => Ok(uri.to_string()),
     }
@@ -140,7 +140,7 @@ pub fn register(r: &mut Reg) {
             Some(t) => t,
             None => return none(),
         };
-        let opts = ParseOptions { base_uri: c.env.static_base_uri.clone(), namespaces: true, ..Default::default() };
+        let opts = ParseOptions { base_uri: c.static_base_uri(), namespaces: true, ..Default::default() };
         let d = parse_document(&t, &opts).map_err(|e| XError::new("FODC0006", format!("parse-xml: {}", e)))?;
         *d.uri.borrow_mut() = None;
         Ok(vec![Item::Node(d.root())])
@@ -150,7 +150,7 @@ pub fn register(r: &mut Reg) {
             Some(t) => t,
             None => return none(),
         };
-        let opts = ParseOptions { base_uri: c.env.static_base_uri.clone(), namespaces: true, fragment: true, ..Default::default() };
+        let opts = ParseOptions { base_uri: c.static_base_uri(), namespaces: true, fragment: true, ..Default::default() };
         let d = parse_document(&t, &opts).map_err(|e| XError::new("FODC0006", format!("parse-xml-fragment: {}", e)))?;
         *d.uri.borrow_mut() = None;
         Ok(vec![Item::Node(d.root())])

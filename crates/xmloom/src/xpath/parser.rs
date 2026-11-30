@@ -1567,6 +1567,15 @@ impl<'a> Parser<'a> {
             if let Some(rw) = super::func::static_rewrite(b, &args, self.sc)? {
                 return Ok(rw);
             }
+            if b.name.ns_str() == FN_NS {
+                if let Some(base) = &self.sc.base_uri {
+                    let base_sensitive = matches!(&*b.name.local, "static-base-uri" | "doc" | "doc-available" | "unparsed-text" | "unparsed-text-lines" | "unparsed-text-available" | "json-doc" | "collection" | "uri-collection" | "document" | "parse-xml" | "parse-xml-fragment" | "transform")
+                        || (&*b.name.local == "resolve-uri" && args.len() == 1);
+                    if base_sensitive {
+                        return Ok(Expr::WithBase(Rc::from(base.as_str()), Box::new(Expr::Call(target, args))));
+                    }
+                }
+            }
         }
         Ok(Expr::Call(target, args))
     }

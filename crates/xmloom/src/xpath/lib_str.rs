@@ -154,7 +154,7 @@ pub fn register(r: &mut Reg) {
     r.f("fn:iri-to-uri($s as xs:string?) as xs:string", |_, a| s(crate::uri::iri_to_uri(&arg_str(a, 0))));
     r.f("fn:escape-html-uri($s as xs:string?) as xs:string", |_, a| s(crate::uri::escape_html_uri(&arg_str(a, 0))));
     r.f("fn:resolve-uri($r as xs:string?) as xs:anyURI?", |c, a| {
-        let base = c.env.static_base_uri.clone();
+        let base = c.static_base_uri();
         resolve_uri(a, base)
     });
     r.f("fn:resolve-uri($r as xs:string?, $b as xs:string) as xs:anyURI?", |_, a| {

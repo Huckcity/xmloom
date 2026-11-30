@@ -1,5 +1,6 @@
 mod common;
 mod qt3;
+mod xslt30;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -50,14 +51,29 @@ fn main() {
             }).unwrap();
             child.join().ok();
         }
-        "qt3" => {
-            let suite = PathBuf::from(arg(&args, "--suite").unwrap_or("bench/corpus/qt3".into()));
-            let out = PathBuf::from(arg(&args, "--out").unwrap_or("bench/results/qt3.jsonl".into()));
+        "xslt30-set" => {
+            let set = PathBuf::from(arg(&args, "--set").unwrap());
+            let only = arg(&args, "--test");
+            let child = std::thread::Builder::new().stack_size(512 * 1024 * 1024).spawn(move || {
+                let stdout = std::io::stdout();
+                let mut emit = |set: &str, r: qt3::TestResult| {
+                    let mut l = stdout.lock();
+                    writeln!(l, "{{\"set\":\"{}\",\"name\":\"{}\",\"status\":\"{}\",\"detail\":\"{}\"}}", json_escape(set), json_escape(&r.name), r.status, json_escape(&r.detail)).ok();
+                    l.flush().ok();
+                };
+                xslt30::run_set(&set, only.as_deref(), &mut emit);
+            }).unwrap();
+            child.join().ok();
+        }
+        "qt3" | "xslt30" => {
+            let is_x = mode == "xslt30";
+            let suite = PathBuf::from(arg(&args, "--suite").unwrap_or(if is_x { "bench/corpus/xslt30".into() } else { "bench/corpus/qt3".into() }));
+            let out = PathBuf::from(arg(&args, "--out").unwrap_or(if is_x { "bench/results/xslt30.jsonl".into() } else { "bench/results/qt3.jsonl".into() }));
             let filter = arg(&args, "--filter");
             let jobs: usize = arg(&args, "--jobs").and_then(|j| j.parse().ok()).unwrap_or(12);
             let timeout: u64 = arg(&args, "--timeout").and_then(|j| j.parse().ok()).unwrap_or(120);
             let with_results = args.iter().any(|a| a == "--results");
-            let (sets, _) = qt3::load_catalog(&suite);
+            let sets = if is_x { xslt30::load_catalog(&suite) } else { qt3::load_catalog(&suite).0 };
             let sets: Vec<PathBuf> = sets.into_iter().filter(|s| filter.as_ref().map(|f| s.to_string_lossy().contains(f.as_str())).unwrap_or(true)).collect();
             std::fs::create_dir_all(out.parent().unwrap()).ok();
             let exe = std::env::current_exe().unwrap();
@@ -72,7 +88,7 @@ fn main() {
                             None => break,
                         };
                         let mut cmd = Command::new(&exe);
-                        cmd.args(["qt3-set", "--suite", suite.to_str().unwrap(), "--set", set.to_str().unwrap()]);
+                        cmd.args([if is_x { "xslt30-set" } else { "qt3-set" }, "--suite", suite.to_str().unwrap(), "--set", set.to_str().unwrap()]);
                         if with_results {
                             cmd.arg("--results");
                         }
@@ -117,7 +133,7 @@ fn main() {
             for l in &lines {
                 let st = l.split("\"status\":\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("?").to_string();
                 let set = l.split("\"set\":\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("?").to_string();
-                let grp = set.split('-').next().unwrap_or("?").to_string();
+                let grp = if is_x { set.clone() } else { set.split('-').next().unwrap_or("?").to_string() };
                 *by.entry(grp).or_default().entry(st.clone()).or_default() += 1;
                 *by.entry("TOTAL".into()).or_default().entry(st).or_default() += 1;
             }
