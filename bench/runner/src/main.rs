@@ -1,0 +1,139 @@
+mod common;
+mod qt3;
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn json_escape(s: &str) -> String {
+    let mut o = String::new();
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+fn arg(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let mode = args.get(1).cloned().unwrap_or_default();
+    match mode.as_str() {
+        "qt3-set" => {
+            // worker: run one test-set file, print JSONL
+            let suite = PathBuf::from(arg(&args, "--suite").unwrap());
+            let set = PathBuf::from(arg(&args, "--set").unwrap());
+            let only = arg(&args, "--test");
+            let with_results = args.iter().any(|a| a == "--results");
+            let child = std::thread::Builder::new().stack_size(512 * 1024 * 1024).spawn(move || {
+                let (_, envs) = qt3::load_catalog(&suite);
+                let stdout = std::io::stdout();
+                let mut emit = |set: &str, r: qt3::TestResult| {
+                    let mut l = stdout.lock();
+                    let res = if with_results { format!(",\"result\":\"{}\"", json_escape(r.result_xml.as_deref().unwrap_or(""))) } else { String::new() };
+                    writeln!(l, "{{\"set\":\"{}\",\"name\":\"{}\",\"status\":\"{}\",\"detail\":\"{}\"{}}}", json_escape(set), json_escape(&r.name), r.status, json_escape(&r.detail), res).ok();
+                    l.flush().ok();
+                };
+                qt3::run_set(&suite, &set, &envs, only.as_deref(), &mut emit);
+            }).unwrap();
+            child.join().ok();
+        }
+        "qt3" => {
+            let suite = PathBuf::from(arg(&args, "--suite").unwrap_or("bench/corpus/qt3".into()));
+            let out = PathBuf::from(arg(&args, "--out").unwrap_or("bench/results/qt3.jsonl".into()));
+            let filter = arg(&args, "--filter");
+            let jobs: usize = arg(&args, "--jobs").and_then(|j| j.parse().ok()).unwrap_or(12);
+            let timeout: u64 = arg(&args, "--timeout").and_then(|j| j.parse().ok()).unwrap_or(120);
+            let with_results = args.iter().any(|a| a == "--results");
+            let (sets, _) = qt3::load_catalog(&suite);
+            let sets: Vec<PathBuf> = sets.into_iter().filter(|s| filter.as_ref().map(|f| s.to_string_lossy().contains(f.as_str())).unwrap_or(true)).collect();
+            std::fs::create_dir_all(out.parent().unwrap()).ok();
+            let exe = std::env::current_exe().unwrap();
+            let start = Instant::now();
+            let results = std::sync::Mutex::new(Vec::<String>::new());
+            let queue = std::sync::Mutex::new(sets.clone());
+            std::thread::scope(|s| {
+                for _ in 0..jobs {
+                    s.spawn(|| loop {
+                        let set = match queue.lock().unwrap().pop() {
+                            Some(x) => x,
+                            None => break,
+                        };
+                        let mut cmd = Command::new(&exe);
+                        cmd.args(["qt3-set", "--suite", suite.to_str().unwrap(), "--set", set.to_str().unwrap()]);
+                        if with_results {
+                            cmd.arg("--results");
+                        }
+                        let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+                        let stdout = child.stdout.take().unwrap();
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        std::thread::spawn(move || {
+                            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                                if tx.send(line).is_err() {
+                                    break;
+                                }
+                            }
+                        });
+                        let deadline = Instant::now() + Duration::from_secs(timeout);
+                        let mut lines = vec![];
+                        let mut timed_out = false;
+                        loop {
+                            match rx.recv_timeout(Duration::from_millis(200)) {
+                                Ok(l) => lines.push(l),
+                                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                                Err(_) => {
+                                    if Instant::now() > deadline {
+                                        child.kill().ok();
+                                        timed_out = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        let status = child.wait();
+                        if timed_out || !status.map(|s| s.success()).unwrap_or(false) {
+                            lines.push(format!("{{\"set\":\"{}\",\"name\":\"#crash-or-timeout\",\"status\":\"fail\",\"detail\":\"{}\"}}", json_escape(&set.to_string_lossy()), if timed_out { "timeout" } else { "crash" }));
+                        }
+                        results.lock().unwrap().extend(lines);
+                    });
+                }
+            });
+            let lines = results.into_inner().unwrap();
+            std::fs::write(&out, lines.join("\n") + "\n").unwrap();
+            // summary
+            let mut by: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
+            for l in &lines {
+                let st = l.split("\"status\":\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("?").to_string();
+                let set = l.split("\"set\":\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("?").to_string();
+                let grp = set.split('-').next().unwrap_or("?").to_string();
+                *by.entry(grp).or_default().entry(st.clone()).or_default() += 1;
+                *by.entry("TOTAL".into()).or_default().entry(st).or_default() += 1;
+            }
+            println!("| group | pass | fail | wrong-error | error | n/a | pass % |");
+            println!("|---|---|---|---|---|---|---|");
+            for (g, m) in &by {
+                let p = *m.get("pass").unwrap_or(&0);
+                let f = *m.get("fail").unwrap_or(&0);
+                let w = *m.get("wrong-error").unwrap_or(&0);
+                let e = *m.get("error").unwrap_or(&0);
+                let n = *m.get("n/a").unwrap_or(&0);
+                let tot = p + f + w + e;
+                println!("| {} | {} | {} | {} | {} | {} | {:.1} |", g, p, f, w, e, n, if tot > 0 { 100.0 * p as f64 / tot as f64 } else { 0.0 });
+            }
+            println!("elapsed {:.1}s", start.elapsed().as_secs_f64());
+        }
+        _ => eprintln!("usage: runner qt3|qt3-set ..."),
+    }
+}

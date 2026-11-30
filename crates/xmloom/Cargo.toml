@@ -1,0 +1,12 @@
+[package]
+name = "xmloom"
+description = "XSLT 3.0, XPath 3.1 and Schematron in pure Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+unicode-general-category = "1"
+unicode-normalization = "0.1"
+unicode-blocks = "0.1"

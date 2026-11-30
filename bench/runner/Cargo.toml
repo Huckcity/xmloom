@@ -1,0 +1,8 @@
+[package]
+name = "runner"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+xmloom = { path = "../../crates/xmloom" }
