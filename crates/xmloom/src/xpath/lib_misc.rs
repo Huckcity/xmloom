@@ -293,6 +293,10 @@ fn rng(_c: &Ctx, seed: u64) -> XResult<Seq> {
 }
 
 pub fn register_internal(r: &mut Reg) {
+    r.f("Q{http://xmloom.dev/fn}location($n as node()?) as xs:string", |_, a| match a[0].first() {
+        Some(Item::Node(n)) => s(crate::schematron::location_path(n)),
+        _ => s(String::new()),
+    });
     r.f("Q{http://xmloom.dev/internal}permute($s as item()*) as item()*", |_, a| {
         let mut v = a[0].clone();
         let n = v.len();
