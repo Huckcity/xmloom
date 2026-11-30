@@ -3140,6 +3140,7 @@ pub fn build_ser_params(
                     }
                 })?;
                 method_set = true;
+                sp.method_explicit = true;
             }
             "indent" => sp.indent = yn(v)?,
             "omit-xml-declaration" => sp.omit_xml_declaration = yn(v)?,

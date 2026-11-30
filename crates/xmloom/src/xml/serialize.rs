@@ -41,6 +41,8 @@ pub struct SerParams {
     pub suppress_indentation: Vec<QName>,
     pub version: String,
     pub indent_spaces: usize,
+    /// method was given explicitly (otherwise chosen from the result's root element)
+    pub method_explicit: bool,
 }
 
 impl Default for SerParams {
@@ -68,6 +70,7 @@ impl Default for SerParams {
             suppress_indentation: vec![],
             version: "1.0".into(),
             indent_spaces: 3,
+            method_explicit: false,
         }
     }
 }
@@ -143,8 +146,20 @@ pub fn serialize(items: &[Item], p: &SerParams) -> XResult<String> {
         wrote_doctype: false,
         first_element: true,
     };
+    if (p.standalone.is_some() || p.doctype_system.is_some()) && matches!(p.method, Method::Xml | Method::Xhtml) {
+        let root = doc.root();
+        let elems = root.children().filter(|c| c.kind() == NodeKind::Element).count();
+        let text = root.children().any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty());
+        if elems != 1 || text {
+            return Err(XError::new("SEPM0004", "standalone or doctype-system requires a well-formed document with a single element"));
+        }
+    }
     s.write_document(&doc.root())?;
-    Ok(apply_normalization(s.out, p))
+    let mut out = apply_normalization(s.out, p);
+    if p.byte_order_mark {
+        out.insert(0, '\u{FEFF}');
+    }
+    Ok(out)
 }
 
 fn apply_normalization(s: String, p: &SerParams) -> String {
@@ -293,7 +308,9 @@ impl<'a> Serializer<'a> {
                     && p.html_version >= 5.0
                     && root_name.eq_ignore_ascii_case("html")
                 {
-                    self.out.push_str("<!DOCTYPE html>");
+                    let local = root_name.rsplit(':').next().unwrap_or("html");
+                    let dn = if p.method == Method::Html { local } else { "html" };
+                    self.out.push_str(&format!("<!DOCTYPE {}>", dn));
                 } else {
                     return;
                 }
@@ -488,7 +505,8 @@ impl<'a> Serializer<'a> {
                     self.out.push_str(&format!("</{}>", name.lexical()));
                 }
             } else if xhtml_elem && (name.ns_str() == XHTML_NS || self.p.method == Method::Xhtml) {
-                if VOID.contains(&lname.as_str()) && name.ns_str() == XHTML_NS {
+                let html_el = name.ns_str() == XHTML_NS || (name.ns.is_none() && self.p.html_version >= 5.0);
+                if VOID.contains(&lname.as_str()) && html_el {
                     self.out.push_str(" />");
                 } else {
                     self.out.push_str(&format!("></{}>", name.lexical()));
@@ -525,6 +543,9 @@ impl<'a> Serializer<'a> {
             && !(html && (lname == "pre" || lname == "textarea" || raw));
         self.depth += 1;
         for c in &children {
+            if insert_meta && c.kind() == NodeKind::Element && c.local_name().eq_ignore_ascii_case("meta") && c.attributes().any(|a| a.local_name().eq_ignore_ascii_case("http-equiv") && a.value().trim().eq_ignore_ascii_case("content-type")) {
+                continue;
+            }
             if indent_children && !(c.kind() == NodeKind::Text) {
                 self.newline_indent(self.depth);
             }

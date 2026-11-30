@@ -92,6 +92,26 @@ pub struct TransformResult {
 
 impl TransformResult {
     pub fn serialize(&self) -> XResult<String> {
+        if !self.ser.method_explicit && self.ser.method == crate::xml::serialize::Method::Xml {
+            // default output method depends on the first element of the result
+            if let Some(Item::Node(d)) = self.principal.first() {
+                let first = if d.kind() == NodeKind::Document { d.children().find(|c| matches!(c.kind(), NodeKind::Element | NodeKind::Text)) } else { None };
+                if let Some(e) = first.filter(|e| e.kind() == NodeKind::Element) {
+                    let q = e.name().unwrap();
+                    let preceding_text = d.children().take_while(|c| c != &e).any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty());
+                    if q.local.eq_ignore_ascii_case("html") && !preceding_text {
+                        let mut sp = self.ser.clone();
+                        if q.ns.is_none() {
+                            sp.method = crate::xml::serialize::Method::Html;
+                            sp.indent = true;
+                        } else if q.ns_str() == "http://www.w3.org/1999/xhtml" {
+                            sp.method = crate::xml::serialize::Method::Xhtml;
+                        }
+                        return crate::xml::serialize::serialize(&self.principal, &sp);
+                    }
+                }
+            }
+        }
         crate::xml::serialize::serialize(&self.principal, &self.ser)
     }
 }
