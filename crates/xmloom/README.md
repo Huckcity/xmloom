@@ -4,10 +4,10 @@
 line, Rust, Python, Node and the browser (WebAssembly), with no JVM and no Saxon licence.
 
 Its flagship use is **EU e-invoice validation**. xmloom runs the official EN 16931
-validation artefacts and the Peppol BIS Billing 3.0 Schematron rules natively. On
-**3,378 of 3,378** validation runs (2,228 distinct test invoices, five rule sets),
-its validation reports (every failed assertion and its location) are **identical to
-Saxon-HE's**. It gets there as fast or faster.
+validation artefacts, the Peppol BIS Billing 3.0 rules and Germany's XRechnung rules
+natively. On **3,818 of 3,818** validation runs (2,653 distinct test invoices, seven
+rule sets), its validation reports (every failed assertion and its location) are
+**identical to Saxon-HE's**, and it is faster on every rule set.
 
 **[Try it in the browser →](https://huckcity.github.io/xmloom/)** You can validate an
 invoice, or run XSLT and XPath, without anything leaving your machine.
@@ -55,20 +55,28 @@ evaluated by Saxon and canonicalised with `fn:path`).
 
 | rule set | form | documents | identical reports | failed asserts matched | rule-author unit expectations met (xmloom / Saxon) | Saxon (compile + run) | xmloom (process, compile + run) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| EN 16931 UBL | official compiled XSLT | 1,150 | **1,150** | 21,569 | 1,133 / 1,133 of 1,133 | 1.39 s | 1.25 s |
-| EN 16931 CII | official compiled XSLT | 24 | **24** | 146 | 9 / 9 of 9 | 0.25 s | 0.15 s |
-| Peppol BIS 3 UBL | Schematron source | 688 | **688** | 4,438 | 687 / 687 of 687 | 0.87 s | 0.52 s |
-| Peppol BIS 3 CII | Schematron source | 366 | **366** | 1,260 | 351 / 351 of 351 | 0.36 s | 0.15 s |
-| CEN EN 16931 UBL | Schematron source | 1,150 | **1,150** | 21,497 | 1,068 / 1,068 of 1,133 | 1.78 s | 0.88 s |
+| EN 16931 UBL | official compiled XSLT | 1,150 | **1,150** | 21,569 | 1,133 / 1,133 of 1,133 | 1.42 s | **1.31 s** |
+| EN 16931 CII | official compiled XSLT | 24 | **24** | 146 | 9 / 9 of 9 | 0.24 s | **0.17 s** |
+| Peppol BIS 3 UBL | Schematron source | 688 | **688** | 4,438 | 687 / 687 of 687 | 0.89 s | **0.54 s** |
+| Peppol BIS 3 CII | Schematron source | 366 | **366** | 1,260 | 351 / 351 of 351 | 0.38 s | **0.15 s** |
+| CEN EN 16931 UBL | Schematron source | 1,150 | **1,150** | 21,497 | 1,068 / 1,068 of 1,133 | 1.73 s | **0.94 s** |
+| XRechnung 3.0 UBL | Schematron source | 271 | **271** | 180 | — | 0.33 s | **0.24 s** |
+| XRechnung 3.0 CII | Schematron source | 169 | **169** | 182 | — | 0.21 s | **0.16 s** |
+| **total** | | **3,818** | **3,818** | **49,272** | | | |
 
 The documents are the example invoices and every unit test shipped with
 [eInvoicing-EN16931](https://github.com/ConnectingEurope/eInvoicing-EN16931) and
-[peppol-bis-invoice-3](https://github.com/OpenPEPPOL/peppol-bis-invoice-3); multi-test
-files are split into one document per test. "Unit expectations" are the rule authors'
-own assertions of which rule must fire or must stay silent for each test. The 65
-expectations missed on the last row are missed identically by both engines: that copy
+[peppol-bis-invoice-3](https://github.com/OpenPEPPOL/peppol-bis-invoice-3), plus the
+test instances of KoSIT's
+[xrechnung-schematron](https://github.com/itplr-kosit/xrechnung-schematron) and
+[xrechnung-testsuite](https://github.com/itplr-kosit/xrechnung-testsuite) (UBL invoices,
+UBL credit notes and CII). Multi-test files are split into one document per test.
+"Unit expectations" are the rule authors' own assertions of which rule must fire or
+must stay silent for each test; the XRechnung repositories ship none. The 65
+expectations missed on the CEN row are missed identically by both engines: that copy
 of the CEN rules (shipped in the Peppol repository) differs from the EN 16931 release
-the tests were written for.
+the tests were written for. Times are for the whole suite on one machine (Ryzen 7
+5800X); Saxon runs in-process with no JVM start-up, xmloom as one CLI process.
 
 ### XSLT throughput against Saxon-HE
 
@@ -79,11 +87,11 @@ test.
 
 | stylesheet | Saxon-HE 13.1 | xmloom |
 |---|---:|---:|
-| identity copy (`on-no-match="shallow-copy"`) | 0.94 s | **0.76 s** |
-| `for-each-group` + `sum` + `format-number` | 0.56 s | **0.45 s** |
-| two-key `xsl:sort` over 60,000 elements | 0.59 s | **0.46 s** |
+| identity copy (`on-no-match="shallow-copy"`) | 0.95 s | **0.74 s** |
+| `for-each-group` + `sum` + `format-number` | 0.58 s | **0.46 s** |
+| two-key `xsl:sort` over 60,000 elements | 0.55 s | **0.45 s** |
 | template rules + XPath string functions | 0.63 s | **0.53 s** |
-| recursive `xsl:function` (fib 24, ~75k calls) | 0.48 s | **0.33 s** |
+| recursive `xsl:function` (fib 24, ~75k calls) | 0.45 s | **0.33 s** |
 
 ### W3C conformance
 
@@ -99,35 +107,35 @@ means an error was raised, but not the specified one.
 |---|---:|---:|---:|---:|---:|---:|
 | app | 964 | 938 | 26 | 0 | 97.3% | 1193 |
 | array | 183 | 181 | 2 | 0 | 98.9% | 26 |
-| fn | 9447 | 9282 | 152 | 13 | 98.3% | 1688 |
+| fn | 9447 | 9285 | 149 | 13 | 98.3% | 1688 |
 | map | 219 | 219 | 0 | 0 | 100.0% | 1 |
 | math | 149 | 149 | 0 | 0 | 100.0% | 0 |
 | misc | 170 | 140 | 30 | 0 | 82.4% | 701 |
 | op | 3544 | 3536 | 8 | 0 | 99.8% | 822 |
-| prod | 7042 | 6978 | 21 | 43 | 99.1% | 5165 |
+| prod | 7042 | 6981 | 19 | 42 | 99.1% | 5165 |
 | xs | 137 | 132 | 5 | 0 | 96.4% | 27 |
-| **total** | **21855** | **21555** | **244** | **56** | **98.6%** | 9966 |
+| **total** | **21855** | **21561** | **239** | **55** | **98.7%** | 9966 |
 
 #### XSLT 3.0 — W3C XSLT 3.0 test suite
 
 | area | tests run | pass | fail | wrong error code | pass rate | not applicable |
 |---|---:|---:|---:|---:|---:|---:|
-| attributes | 982 | 879 | 98 | 5 | 89.5% | 535 |
-| declarations | 743 | 611 | 115 | 17 | 82.2% | 615 |
-| expressions | 641 | 630 | 11 | 0 | 98.3% | 85 |
-| functions | 1164 | 1033 | 125 | 6 | 88.7% | 80 |
-| instructions | 1407 | 1214 | 149 | 44 | 86.3% | 298 |
-| miscellaneous | 2006 | 1725 | 243 | 38 | 86.0% | 1207 |
-| types | 778 | 757 | 18 | 3 | 97.3% | 78 |
-| **total** | **7721** | **6849** | **759** | **113** | **88.7%** | 5440 |
+| attributes | 1009 | 904 | 101 | 4 | 89.6% | 508 |
+| declarations | 1050 | 794 | 190 | 66 | 75.6% | 308 |
+| expressions | 666 | 655 | 11 | 0 | 98.3% | 60 |
+| functions | 1173 | 1042 | 125 | 6 | 88.8% | 71 |
+| instructions | 1413 | 1216 | 153 | 44 | 86.1% | 292 |
+| miscellaneous | 2067 | 1784 | 239 | 44 | 86.3% | 1146 |
+| types | 787 | 765 | 19 | 3 | 97.2% | 69 |
+| **total** | **8165** | **7160** | **838** | **167** | **87.7%** | 4996 |
 
-Not-applicable reasons (XSLT): feature streaming: 2897, spec XSLT20: 1097, feature schema_aware: 686, packages (xsl:package/xsl:use-package) not supported: 329, feature backwards_compatibility: 121, feature XML_1.1: 64, feature disabling_output_escaping: 33, spec XSLT10 XSLT20: 21
-
+Not-applicable reasons (XSLT): feature streaming: 2897, spec XSLT20: 1097, feature schema_aware: 686, feature XML_1.1: 64, feature disabling_output_escaping: 33, spec XSLT10 XSLT20: 21, feature xsl-stylesheet-processing-instruction: 18, combinations_for_numbering CIRCLED DIGIT ONE: 17
 
 Optional features that xmloom does not implement are counted as **not applicable**,
-not as passes: streaming, schema-awareness, packages (`xsl:package` / `xsl:use-package`),
-XPath 1.0 backwards-compatibility mode, XML 1.1, and disable-output-escaping. Tests
-that are specific to XSLT 2.0 behaviour are also not applicable.
+not as passes: streaming, schema-awareness, XML 1.1, and disable-output-escaping.
+Tests that are specific to XSLT 2.0 behaviour are also not applicable, as are tests
+that need the `xml-stylesheet` processing instruction or the circled-digit numbering
+sequence. Package and backwards-compatibility tests are run and counted.
 
 ## Install
 
@@ -152,6 +160,7 @@ xmloom einvoice --fetch-only --profile xrechnung      # pre-fetch for offline us
 # XSLT 3.0, with Saxon-compatible flags
 xmloom -s:input.xml -xsl:style.xsl -o:out.html param=value ?xpathParam=3
 xmloom -xsl:style.xsl -it            # start at xsl:initial-template
+xmloom -s:in.xml -xsl:main.xsl -lib:common.xsl   # library packages for xsl:use-package
 
 # XPath 3.1
 xmloom xpath -s:invoice.xml 'sum(//cbc:LineExtensionAmount)'
@@ -215,7 +224,10 @@ println!("{}", t.run()?.serialize()?);
   back-references, Unicode categories and blocks), arbitrary-precision decimals,
   all 19 primitive atomic types and the built-in derived types.
 * **XSLT 3.0**: templates and modes (`xsl:mode`, `on-no-match`, `#all`,
-  `next-match`, `apply-imports`), `xsl:function` (with `cache`), static parameters,
+  `next-match`, `apply-imports`), packages (`xsl:package`, `xsl:use-package` with
+  version ranges, `xsl:expose`, `xsl:accept`, `xsl:override` with `xsl:original`,
+  abstract components), XPath 1.0 backwards-compatible mode (`version="1.0"`),
+  `xsl:function` (with `cache`), static parameters,
   `use-when` and shadow attributes, `xsl:iterate`, `xsl:try`/`catch`,
   `xsl:for-each-group` (all four grouping kinds, composite keys), `xsl:merge`,
   `xsl:number`, keys (composite, collations), accumulators, `xsl:evaluate`, maps
@@ -232,11 +244,14 @@ println!("{}", t.run()?.serialize()?);
 
 ## Limitations
 
-* **Not implemented:** streaming (`xsl:stream`, `streamable="yes"` is processed
+* **Not implemented:** streaming (`xsl:stream`; `streamable="yes"` is processed
   without streaming), schema-aware processing (`xsl:import-schema`, `validation`,
-  `type`), packages (`xsl:package` with `xsl:use-package`; a lone `xsl:package` is
-  treated as a stylesheet), XPath 1.0 compatibility mode, XML 1.1, and
-  `disable-output-escaping`.
+  `type`), XML 1.1, and `disable-output-escaping`.
+* **Packages** work for composing and overriding components, but several of the
+  static checks the spec requires on package interfaces (for example XTSE3010,
+  XTSE3025 and XTSE3070) are not made, so some invalid package combinations are
+  accepted. Library packages are supplied explicitly (`-lib:` on the command line,
+  `PackageSource` in Rust); there is no package repository.
 * **Collations:** codepoint, HTML ASCII case-insensitive, and a UCA approximation
   (strength levels, numeric ordering) rather than full CLDR tailoring.
 * **Unicode data comes from Unicode 16.** About 120 XSLT tests (`regex-classes`)
@@ -253,11 +268,9 @@ println!("{}", t.run()?.serialize()?);
 
 ```console
 cargo build --release
-# corpora are not redistributed: clone them into bench/corpus/
-git clone --depth 1 https://github.com/w3c/qt3tests bench/corpus/qt3
-git clone --depth 1 https://github.com/w3c/xslt30-test bench/corpus/xslt30
-git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931 bench/corpus/en16931
-git clone --depth 1 https://github.com/OpenPEPPOL/peppol-bis-invoice-3 bench/corpus/peppol
+# corpora are not redistributed: this clones the six of them into bench/corpus/
+# at the exact commits the numbers above were measured on
+bench/scripts/fetch_corpora.sh
 
 ./target/release/runner qt3        # writes bench/results/qt3.jsonl and prints the table
 ./target/release/runner xslt30     # writes bench/results/xslt30.jsonl
@@ -271,8 +284,16 @@ bench/.venv/bin/python bench/scripts/perf_bench.py
 bench/.venv/bin/python bench/scripts/report.py   # markdown tables above
 ```
 
+`cargo test` needs none of this. It includes 359 XPath expressions and 24
+stylesheets whose expected results were produced by Saxon-HE
+(`bench/scripts/gen_fixtures.py`), so CI compares against the reference
+implementation on every push.
+
 ## Licence
 
 MIT. The EN 16931 validation artefacts bundled with the web demo are © CEN, licensed
-under EUPL-1.2 (see `web/rules/EN16931-LICENSE.txt`). The Peppol rules are not
-redistributed: the demo loads them from OpenPEPPOL's repository.
+under EUPL-1.2 (see `web/rules/EN16931-LICENSE.txt`). The XRechnung rules bundled
+with the demo are © KoSIT, licensed under Apache-2.0 (see
+`web/rules/XRechnung-LICENSE.txt`). The Peppol rules are not redistributed: the demo
+loads them from OpenPEPPOL's repository, and the CLI fetches every rule set from its
+publisher at a pinned commit.

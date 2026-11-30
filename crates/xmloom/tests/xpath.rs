@@ -39,7 +39,7 @@ fn arithmetic_and_types() {
             "xs:dateTime('2024-01-01T10:00:00Z') - xs:dateTime('2023-12-31T09:30:00Z')",
             None
         ),
-        "xs:dayTimeDuration(\"P1DT30M\")"
+        "xs:duration(\"P1DT30M\")"
     );
     assert_eq!(
         eval("5 instance of xs:decimal, 'a' castable as xs:integer", None),

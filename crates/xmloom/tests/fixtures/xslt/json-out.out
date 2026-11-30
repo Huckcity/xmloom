@@ -1,0 +1,1 @@
+{"orders":[{"id":"o1","lines":2,"total":139.98},{"id":"o2","lines":1,"total":49.95},{"id":"o3","lines":2,"total":23.49},{"id":"o4","lines":1,"total":230},{"id":"o5","lines":1,"total":42.5}],"customers":["Acme","Birch","Cobalt","birch"],"empty":[],"flag":true,"nothing":null}

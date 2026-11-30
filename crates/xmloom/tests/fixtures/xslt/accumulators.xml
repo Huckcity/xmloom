@@ -1,0 +1,7 @@
+<orders>
+  <order id="o1" date="2024-01-15" customer="Acme"><line sku="A1" qty="2" price="9.99"/><line sku="B7" qty="1" price="120.00"/></order>
+  <order id="o2" date="2024-01-20" customer="Birch"><line sku="A1" qty="5" price="9.99"/></order>
+  <order id="o3" date="2024-02-02" customer="Acme"><line sku="C3" qty="3" price="4.50"/><line sku="A1" qty="1" price="9.99"/></order>
+  <order id="o4" date="2024-02-14" customer="Cobalt"><line sku="B7" qty="2" price="115.00"/></order>
+  <order id="o5" date="2024-03-01" customer="birch"><line sku="C3" qty="10" price="4.25"/></order>
+</orders>

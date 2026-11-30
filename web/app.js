@@ -119,7 +119,10 @@ $('#file').addEventListener('change', async (e) => {
 });
 document.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', async () => {
   const name = b.dataset.sample;
-  if (b.dataset.xr) $('#rs-xr').checked = true;
+  // XRechnung (CIUS) and Peppol BIS are alternative profiles on top of EN 16931
+  const xr = !!b.dataset.xr;
+  $('#rs-xr').checked = xr;
+  $('#rs-peppol').checked = !xr;
   const xml = await (await fetch('samples/' + name)).text();
   runValidation(xml, name);
 }));

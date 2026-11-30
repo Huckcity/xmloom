@@ -1,0 +1,1 @@
+<a:root xmlns:a="urn:a" xmlns:c="urn:c" version="1"><entry xmlns="urn:b" renamed="r1" c:keep="k">first <c:inner>in</c:inner></entry><plain xmlns="urn:default"><child/></plain><!-- kept comment --></a:root>

@@ -1,0 +1,1 @@
+<r><toc><entry level="1">Intro</entry><entry level="2">Detail</entry><entry level="1">End</entry></toc><copy><doc><sec><h>Intro</h><p>Some <i>emphasis</i> here.</p><sec><h>Detail</h><p>More</p></sec></sec><sec><h>End</h></sec></doc></copy><text>Intro[Some emphasis here.]hiddenDetail[More]End</text><def><s><inner n="4"/></s></def></r>

@@ -1,0 +1,811 @@
+=== 1 + 2 * 3
+7
+=== 7 idiv 2
+3
+=== -7 idiv 2
+-3
+=== -7 mod 3
+-1
+=== 7.5 mod 2
+1.5
+=== 10 div 4
+2.5
+=== 10 div 3
+3.333333333333333333
+=== 1 div 0e0
+INF
+=== -1 div 0e0
+-INF
+=== 0e0 div 0e0
+NaN
+=== 1 div 0
+!ERR FOAR0001
+=== 2 * 0.1 + 0.2
+0.4
+=== 0.1 + 0.2 = 0.3
+true()
+=== 0.1e0 + 0.2e0 = 0.3e0
+false()
+=== xs:double('INF') - xs:double('INF')
+NaN
+=== 9223372036854775807 + 1
+9223372036854775808
+=== xs:decimal('1.10') * 3
+3.3
+=== abs(-3.5)
+3.5
+=== ceiling(2.1)
+3
+=== floor(-2.1)
+-3
+=== round(2.5)
+3
+=== round(-2.5)
+-2
+=== round(1234.5678, 2)
+1234.57
+=== round(1234.5678, -2)
+1200
+=== round-half-to-even(2.5)
+2
+=== round-half-to-even(3.5)
+4
+=== round-half-to-even(1.125, 2)
+1.12
+=== xs:integer(3.99)
+3
+=== xs:float(1) div 3
+xs:float("0.33333334")
+=== number('12abc')
+NaN
+=== number(' 42 ')
+4.2e1
+=== sum((1, 2.5, 3))
+6.5
+=== sum(())
+0
+=== sum((), 0.0)
+0
+=== avg((1, 2, 3, 4))
+2.5
+=== avg(())
+
+=== max((3, 9, 2))
+9
+=== min(('b', 'a', 'c'))
+"a"
+=== max((xs:date('2020-01-01'), xs:date('2021-06-30')))
+xs:date("2021-06-30")
+=== count(//book)
+5
+=== math:pi()
+3.141592653589793e0
+=== math:sqrt(2)
+1.4142135623730951e0
+=== math:pow(2, 10)
+1.024e3
+=== math:pow(-8, 1 div 3)
+NaN
+=== math:log(math:exp(1))
+1.0e0
+=== math:atan2(1, 1)
+7.853981633974483e-1
+=== format-number(1234567.891, '#,##0.00')
+"1,234,567.89"
+=== format-number(0.5, '0%')
+"50%"
+=== format-number(-3.14159, '0.000')
+"-3.142"
+=== format-number(42, '00000')
+"00042"
+=== format-number(1e10, '#,###')
+"10,000,000,000"
+=== format-integer(1999, 'I')
+"MCMXCIX"
+=== format-integer(42, 'w')
+"forty-two"
+=== format-integer(7, 'Ww')
+"Seven"
+=== format-integer(28, 'a')
+"ab"
+=== format-integer(1234567, '#,###')
+"1234567"
+=== format-integer(3, '1o')
+!ERR FODF1310
+=== concat('a', 1, (), 'b')
+"a1b"
+=== 'abc' || 'def'
+"abcdef"
+=== string-join(('x', 'y', 'z'), '-')
+"x-y-z"
+=== substring('motorcar', 6)
+"car"
+=== substring('metadata', 4, 3)
+"ada"
+=== substring('12345', 1.5, 2.6)
+"234"
+=== substring('12345', 0, 3)
+"12"
+=== substring-before('tattoo', 'tt')
+"ta"
+=== substring-after('tattoo', 'tat')
+"too"
+=== string-length('Kühn')
+4
+=== normalize-space('  a   b  c ')
+"a b c"
+=== upper-case('straße')
+"STRASSE"
+=== lower-case('ÀB')
+"àb"
+=== translate('bar', 'abc', 'ABC')
+"BAr"
+=== translate('--aaa--', 'abc-', 'ABC')
+"AAA"
+=== contains('abc', '')
+true()
+=== starts-with('tattoo', 'tat')
+true()
+=== ends-with('tattoo', 'too')
+true()
+=== codepoints-to-string((72, 105))
+"Hi"
+=== string-to-codepoints('Kü')
+75
+252
+=== compare('abc', 'abd')
+-1
+=== codepoint-equal('a', 'a')
+true()
+=== matches('abracadabra', '^a.*a$')
+true()
+=== matches('Hello', 'hello', 'i')
+true()
+=== replace('abracadabra', 'bra', '*')
+"a*cada*"
+=== replace('abracadabra', 'a(.)', 'a$1$1')
+"abbraccaddabbra"
+=== replace('AAAA', 'A+?', 'b')
+"bbbb"
+=== replace('2020-05-17', '(\d+)-(\d+)-(\d+)', '$3/$2/$1')
+"17/05/2020"
+=== tokenize('a, b,  c', ',\s*')
+"a"
+"b"
+"c"
+=== tokenize('  x  y  ')
+"x"
+"y"
+=== analyze-string('a1b22', '\d+')//*:match/string()
+"1"
+"22"
+=== matches('x', '[\p{L}]')
+true()
+=== matches('9', '\p{Nd}')
+true()
+=== replace('a.b.c', '\.', '/')
+"a/b/c"
+=== matches('aaa', 'a{2,3}')
+true()
+=== fn:matches('ab', '(a)(b)\2')
+false()
+=== string(123.4500)
+"123.45"
+=== string(1e6)
+"1.0E6"
+=== string(1.0e-7)
+"1.0E-7"
+=== string(xs:float('1.5'))
+"1.5"
+=== string(12345678901234567890)
+"12345678901234567890"
+=== xs:string(xs:double('-0'))
+"-0"
+=== encode-for-uri('a b/c?d')
+"a%20b%2Fc%3Fd"
+=== iri-to-uri('http://x/a b')
+"http://x/a%20b"
+=== escape-html-uri('http://x/ä b')
+"http://x/%C3%A4 b"
+=== normalize-unicode('Å', 'NFD') = 'Å'
+false()
+=== string-length(normalize-unicode('Å', 'NFD'))
+2
+=== contains-token('red green blue', 'green')
+true()
+=== true() and false()
+false()
+=== not(())
+true()
+=== boolean('0')
+true()
+=== boolean(0)
+false()
+=== boolean(//book[1])
+true()
+=== (1, 2) = (2, 3)
+true()
+=== (1, 2) != (1, 2)
+true()
+=== 1 eq 1.0
+true()
+=== 'a' lt 'b'
+true()
+=== xs:date('2020-01-01') lt xs:date('2020-01-02')
+true()
+=== deep-equal((1, 'a'), (1, 'a'))
+true()
+=== deep-equal(map{1:2}, map{1:2})
+true()
+=== deep-equal([1, [2]], [1, [3]])
+false()
+=== () = ()
+false()
+=== '10' = 10.0
+!ERR XPTY0004
+=== (//book)[1] is (//book)[1]
+true()
+=== (//book)[1] << (//book)[2]
+true()
+=== reverse(1 to 5)
+5
+4
+3
+2
+1
+=== subsequence(1 to 10, 3, 4)
+3
+4
+5
+6
+=== subsequence(1 to 5, 4)
+4
+5
+=== insert-before((1, 2, 3), 2, 'x')
+1
+"x"
+2
+3
+=== remove(('a', 'b', 'c'), 2)
+"a"
+"c"
+=== index-of((10, 20, 10), 10)
+1
+3
+=== distinct-values((1, 2, 1, '1', 2.0))
+1
+2
+"1"
+=== exists(())
+false()
+=== empty((1))
+false()
+=== head((5, 6, 7))
+5
+=== tail((5, 6, 7))
+6
+7
+=== (1 to 10)[. mod 3 = 0]
+3
+6
+9
+=== (1 to 5)[last()]
+5
+=== (1 to 5)[position() = (2, 4)]
+2
+4
+=== for $i in 1 to 3 return $i * $i
+1
+4
+9
+=== for $i in 1 to 2, $j in ('a', 'b') return $i || $j
+"1a"
+"1b"
+"2a"
+"2b"
+=== let $x := 5, $y := $x + 1 return $x * $y
+30
+=== some $x in (1, 2, 3) satisfies $x > 2
+true()
+=== every $x in (1, 2, 3) satisfies $x > 0
+true()
+=== if (1 > 2) then 'y' else 'n'
+"n"
+=== (1, 2, 3) ! (. * 10)
+10
+20
+30
+=== sort((3, 1, 2))
+1
+2
+3
+=== sort(('b', 'A', 'a'))
+"A"
+"a"
+"b"
+=== sort(//book, (), function($b) { xs:decimal($b/price) }) ! string(@id)
+"b3"
+"b1"
+"b5"
+"b2"
+"b4"
+=== unordered((1, 2))
+1
+2
+=== zero-or-one(())
+
+=== exactly-one(5)
+5
+=== one-or-more((1, 2))
+1
+2
+=== 1 to 0
+
+=== count(1 to 1000000)
+1000000
+=== (10, 20, 30)[2]
+20
+=== //book[@lang = 'en']/title/string()
+"The Long Road"
+"Old Maps"
+"Big Numbers"
+=== //book[author = 'Ada Moss']/@id/string()
+"b1"
+"b5"
+=== //shelf[book]/@topic/string()
+"history"
+"science"
+=== //shelf[not(*)]/@id/string()
+"s3"
+=== count(//author)
+6
+=== count(//book[count(author) > 1])
+1
+=== //book[price > 15]/title/string()
+"Les Rivières"
+"Kleine Zahlen"
+"Big Numbers"
+=== //book[last()]/@id/string()
+"b3"
+"b5"
+=== //shelf/book[1]/@id/string()
+"b1"
+"b4"
+=== (//shelf/book)[1]/@id/string()
+"b1"
+=== //book[2]/preceding-sibling::book/@id/string()
+"b1"
+"b4"
+=== //book[@id='b2']/following-sibling::*/@id/string()
+"b3"
+=== //title[. = 'Old Maps']/ancestor::*/name()
+"library"
+"shelf"
+"book"
+=== //title[. = 'Old Maps']/ancestor-or-self::*[1]/name()
+"title"
+=== //book[@id='b4']/preceding::book/@id/string()
+"b1"
+"b2"
+"b3"
+=== //book[@id='b2']/following::title/string()
+"Old Maps"
+"Kleine Zahlen"
+"Big Numbers"
+"Lab Monthly"
+=== //author[. = 'Marie Roy']/parent::book/@id/string()
+"b2"
+=== //price/@currency => distinct-values()
+"EUR"
+"GBP"
+"USD"
+=== //book/@year[. > 2000]/../@id/string()
+"b2"
+"b4"
+"b5"
+=== /library/@founded + 1
+1.902e3
+=== //comment()/string()
+" catalogue "
+=== normalize-space(//comment())
+"catalogue"
+=== //processing-instruction()/name()
+"render"
+=== //processing-instruction('render')/string()
+"mode=""list"""
+=== name(/*)
+"library"
+=== local-name(//x:note)
+"note"
+=== namespace-uri(//x:note)
+"urn:extra"
+=== //*:note/string()
+"rare"
+=== //*[local-name() = 'note']/../@id/string()
+"b3"
+=== count(//node())
+66
+=== count(//text()[normalize-space()])
+20
+=== count(//@*)
+29
+=== string((//book)[1])
+"The Long RoadAda Moss12.50travel memoir"
+=== data(//book[1]/@year) instance of xs:untypedAtomic
+false()
+=== (//book)[1]/@year + 0
+1.99e3
+=== path((//book)[3]/title)
+"/Q{}library[1]/Q{}shelf[1]/Q{}book[3]/Q{}title[1]"
+=== path((//book)[1]/@lang)
+"/Q{}library[1]/Q{}shelf[1]/Q{}book[1]/@lang"
+=== generate-id((//book)[1]) = generate-id((//book)[1])
+true()
+=== generate-id((//book)[1]) = generate-id((//book)[2])
+false()
+=== root((//title)[1]) is /
+true()
+=== has-children(//shelf[3])
+false()
+=== innermost(//book/ancestor::*) ! name()
+"shelf"
+"shelf"
+=== outermost(//title/ancestor::*) ! name()
+"library"
+=== //book[@id = ('b1', 'b5')]/title/string()
+"The Long Road"
+"Big Numbers"
+=== id('b3')
+
+=== //shelf[@topic='history']//title[2]/string()
+
+=== (//title)[2]/string()
+"Les Rivières"
+=== //book[tags][last()]/@id/string()
+"b1"
+"b4"
+=== //book[tags contains text 'x'] 
+!ERR static
+=== //book/title[starts-with(., 'B')]/string()
+"Big Numbers"
+=== //shelf ! count(book)
+3
+2
+0
+=== sum(//book/price)
+8.974e1
+=== avg(//book/price)
+1.7948e1
+=== max(//book/@year)
+2.019e3
+=== string-join(//book/@id, ',')
+"b1,b2,b3,b4,b5"
+=== //book[xs:integer(@year) lt 1900]/title/string()
+"Old Maps"
+=== for $s in //shelf return $s/@id || ':' || count($s/*)
+"s1:3"
+"s2:3"
+"s3:0"
+=== lang('en', (//book)[1]/title)
+false()
+=== //book[1] instance of element(book)
+false()
+=== //book[1] instance of element(*, xs:untyped)
+false()
+=== //book/@id instance of attribute()+
+true()
+=== //comment() instance of comment()
+true()
+=== document-uri(/) = ''
+false()
+=== (/) instance of document-node(element(library))
+true()
+=== in-scope-prefixes(/*) => sort()
+"x"
+"xml"
+=== namespace-uri-for-prefix('x', /*)
+"urn:extra"
+=== //book[1]/@* ! name()
+"id"
+"year"
+"lang"
+"id"
+"year"
+"lang"
+=== xs:date('2024-02-29') + xs:yearMonthDuration('P1Y')
+xs:date("2025-02-28")
+=== xs:date('2024-01-31') + xs:yearMonthDuration('P1M')
+xs:date("2024-02-29")
+=== xs:dateTime('2020-03-01T00:00:00Z') - xs:dateTime('2020-02-01T12:00:00Z')
+xs:duration("P28DT12H")
+=== xs:dayTimeDuration('PT90M')
+xs:duration("PT1H30M")
+=== xs:duration('P1Y2M3DT4H5M6.7S')
+xs:duration("P1Y2M3DT4H5M6.7S")
+=== xs:yearMonthDuration('P14M')
+xs:duration("P1Y2M")
+=== xs:dayTimeDuration('P1D') div xs:dayTimeDuration('PT1H')
+24
+=== xs:dayTimeDuration('PT1H') * 2.5
+xs:duration("PT2H30M")
+=== years-from-duration(xs:duration('P3Y5M'))
+3
+=== hours-from-dateTime(xs:dateTime('2020-01-01T13:30:00+02:00'))
+13
+=== adjust-dateTime-to-timezone(xs:dateTime('2020-01-01T12:00:00Z'), xs:dayTimeDuration('PT5H30M'))
+xs:dateTime("2020-01-01T17:30:00+05:30")
+=== adjust-date-to-timezone(xs:date('2020-01-01+05:00'), ())
+xs:date("2020-01-01")
+=== xs:time('23:59:59') + xs:dayTimeDuration('PT2S')
+xs:time("00:00:01")
+=== format-date(xs:date('2024-03-05'), '[D1o] [MNn] [Y]')
+"5th March 2024"
+=== format-date(xs:date('2024-03-05'), '[FNn], [D] [MN,*-3] [Y0001]')
+"Tuesday, 5 MAR 2024"
+=== format-dateTime(xs:dateTime('2024-03-05T14:07:09'), '[h]:[m01]')
+"2:07"
+=== format-dateTime(xs:dateTime('2024-03-05T14:07:09.5'), '[Y]-[M01]-[D01]T[H01]:[m01]:[s01].[f001]')
+"2024-03-05T14:07:09.500"
+=== format-time(xs:time('09:05:00'), '[H01][m01]')
+"0905"
+=== format-date(xs:date('2024-12-30'), '[W]')
+"1"
+=== xs:date('2020-01-01') - xs:date('2019-01-01')
+xs:duration("P365D")
+=== xs:gYear('2020') eq xs:gYear('2020')
+true()
+=== xs:boolean('1')
+true()
+=== xs:boolean('true') eq true()
+true()
+=== xs:integer('0042')
+42
+=== xs:decimal('  3.0 ')
+3
+=== xs:double('1e-3')
+1.0e-3
+=== xs:float('NaN') = xs:float('NaN')
+false()
+=== xs:hexBinary('0A0b')
+xs:hexBinary("0A0B")
+=== xs:base64Binary(xs:hexBinary('48656C6C6F'))
+xs:base64Binary("SGVsbG8=")
+=== xs:anyURI('http://a/b') instance of xs:string
+false()
+=== 'x' cast as xs:NCName
+"x"
+=== '1 x' castable as xs:NCName
+false()
+=== '12' castable as xs:integer
+true()
+=== xs:QName('xs:string')
+Q{http://www.w3.org/2001/XMLSchema}string
+=== QName('urn:a', 'p:local')
+Q{urn:a}local
+=== local-name-from-QName(QName('urn:a', 'p:local'))
+"local"
+=== prefix-from-QName(QName('urn:a', 'p:local'))
+"p"
+=== resolve-QName('x:y', /*)
+Q{urn:extra}y
+=== xs:untypedAtomic('5') + 1
+6.0e0
+=== 5 instance of xs:decimal
+true()
+=== 5 instance of xs:double
+false()
+=== xs:short(5) instance of xs:integer
+true()
+=== xs:positiveInteger(5) treat as xs:integer
+5
+=== xs:byte(127)
+127
+=== xs:unsignedByte(255) + 1
+256
+=== xs:normalizedString('a	b')
+"a b"
+=== xs:token('  a   b ')
+"a b"
+=== xs:language('en-GB')
+"en-GB"
+=== xs:dateTime(xs:date('2020-01-01'), xs:time('10:00:00'))
+!ERR static
+=== xs:date(xs:dateTime('2020-01-01T23:00:00-05:00'))
+xs:date("2020-01-01-05:00")
+=== year-from-date(current-date()) gt 2000
+true()
+=== implicit-timezone() instance of xs:dayTimeDuration
+true()
+=== xs:numeric('3.5') instance of xs:double
+true()
+=== map{'a': 1, 'b': 2}?b
+2
+=== map:size(map{1: 'x', 2: 'y'})
+2
+=== map:keys(map{'z': 1, 'a': 2}) => sort()
+"a"
+"z"
+=== map:contains(map{'a': ()}, 'a')
+true()
+=== map:get(map{1.0: 'one'}, 1)
+"one"
+=== map:put(map{'a': 1}, 'a', 9)?a
+9
+=== map:remove(map{'a': 1, 'b': 2}, 'a') => map:keys()
+"b"
+=== map:merge((map{'a': 1}, map{'a': 2}), map{'duplicates': 'combine'})?a
+1
+2
+=== map:merge((map{'a': 1}, map{'a': 2}))?a
+1
+=== map:merge((map{'a': 1}, map{'a': 2}), map{'duplicates': 'use-last'})?a
+2
+=== map:for-each(map{'a': 1, 'b': 2}, function($k, $v) { $k || $v }) => sort()
+"a1"
+"b2"
+=== map:entry('k', 'v')?k
+"v"
+=== map:find([map{'id': 1}, map{'id': 2}], 'id')
+[1,2]
+=== map{'n': map{'m': 5}}?n?m
+5
+=== map{1: 'a', 2: 'b'}?*  => sort()
+"a"
+"b"
+=== array:size([1, (2, 3), ()])
+3
+=== [1, 2, 3](2)
+2
+=== [1, [2, 3]]?2?1
+2
+=== array:append([1], 2)
+[1,2]
+=== array:subarray([1, 2, 3, 4], 2, 2)
+[2,3]
+=== array:remove([1, 2, 3], 1)
+[2,3]
+=== array:insert-before([1, 3], 2, 2)
+[1,2,3]
+=== array:head([4, 5])
+4
+=== array:tail([4, 5, 6])
+[5,6]
+=== array:reverse([1, 2, 3])
+[3,2,1]
+=== array:join(([1], [2, 3]))
+[1,2,3]
+=== array:flatten([1, [2, [3, 4]], 5])
+1
+2
+3
+4
+5
+=== array:for-each([1, 2], function($x) { $x + 1 })
+[2,3]
+=== array:filter([1, 2, 3, 4], function($x) { $x mod 2 = 0 })
+[2,4]
+=== array:fold-left([1, 2, 3], 0, function($a, $b) { $a + $b })
+6
+=== array:fold-right([1, 2, 3], (), function($a, $b) { ($b, $a) })
+3
+2
+1
+=== array:for-each-pair([1, 2], [10, 20], function($a, $b) { $a * $b })
+[10,40]
+=== array:sort([3, 1, 2])
+[1,2,3]
+=== [1, 2, 3]?*
+1
+2
+3
+=== array { 1 to 3 }
+[1,2,3]
+=== [] instance of array(*)
+true()
+=== map{} instance of map(xs:string, item())
+true()
+=== [1, 'a'] instance of array(xs:integer)
+false()
+=== for-each(1 to 3, function($x) { $x * 2 })
+2
+4
+6
+=== filter(1 to 10, function($x) { $x mod 4 = 0 })
+4
+8
+=== fold-left(1 to 5, 0, function($a, $b) { $a + $b })
+15
+=== fold-right(('a', 'b', 'c'), '', concat#2)
+"abc"
+=== for-each-pair((1, 2, 3), (4, 5, 6), function($a, $b) { $a + $b })
+5
+7
+9
+=== let $f := function($x) { $x * $x } return $f(7)
+49
+=== let $add := function($a, $b) { $a + $b }, $inc := $add(1, ?) return $inc(41)
+42
+=== upper-case#1('abc')
+"ABC"
+=== function-arity(substring#3)
+3
+=== function-name(abs#1)
+Q{http://www.w3.org/2005/xpath-functions}abs
+=== let $fact := function($n, $self) { if ($n le 1) then 1 else $n * $self($n - 1, $self) } return $fact(20, $fact)
+2432902008176640000
+=== (1 to 5) => for-each(function($x) { $x * $x }) => sum()
+55
+=== 'hello' => upper-case() => string-length()
+5
+=== apply(concat#3, ['a', 'b', 'c'])
+"abc"
+=== function-lookup(xs:QName('fn:abs'), 1)(-5)
+5
+=== sort((1, -3, 2), (), abs#1)
+1
+2
+-3
+=== let $compose := function($f, $g) { function($x) { $g($f($x)) } } return $compose(abs#1, string#1)(-12)
+"12"
+=== (function($a) { $a })('x')
+"x"
+=== parse-json('{"a": [1, true, null, "x"]}')?a?2
+true()
+=== parse-json('{"a": [1, true, null, "x"]}')?a?3
+
+=== parse-json('1.5e2')
+1.5e2
+=== parse-json('{"k": 1, "k": 2}', map{'duplicates': 'use-first'})?k
+1.0e0
+=== serialize(parse-json('{"a":{"b":[1,2]}}'), map{'method': 'json'})
+"{""a"":{""b"":[1,2]}}"
+=== serialize([1, 'two', true(), ()], map{'method': 'json'})
+"[1,""two"",true,null]"
+=== serialize(map{'x': 'a/b"c'}, map{'method': 'json'})
+"{""x"":""a\/b\""c""}"
+=== json-to-xml('{"a": [1, "b"]}') => serialize()
+"<map xmlns=""http://www.w3.org/2005/xpath-functions""><array key=""a""><number>1</number><string>b</string></array></map>"
+=== xml-to-json(json-to-xml('{"a": [1, "b", null, false]}'))
+"{""a"":[1,""b"",null,false]}"
+=== json-doc#1 instance of function(*)
+true()
+=== serialize(//book[1]/title)
+"<title xmlns:x=""urn:extra"">The Long Road</title><title xmlns:x=""urn:extra"">Kleine Zahlen</title>"
+=== serialize(//book[1]/price, map{'method': 'xml'})
+"<price xmlns:x=""urn:extra"" currency=""EUR"">12.50</price><price xmlns:x=""urn:extra"" currency=""EUR"">31.00</price>"
+=== serialize(<x/> treat as element(), map{'indent': false()})
+!ERR static
+=== / instance of document-node()
+!ERR static
+=== 1 div 0
+!ERR FOAR0001
+=== 'a' + 1
+!ERR XPTY0004
+=== xs:integer('x')
+!ERR FORG0001
+=== exactly-one((1, 2))
+!ERR FORG0005
+=== error(QName('urn:e', 'e:mine'), 'boom')
+!ERR mine
+=== (1, 2) eq 1
+!ERR XPTY0004
+=== map{'a': 1}('b', 'c')
+!ERR XPTY0004
+=== [1, 2](5)
+!ERR FOAY0001
+=== xs:date('2020-02-30')
+!ERR FORG0001
+=== fn:doesnotexist(1)
+!ERR static
+=== $undeclared
+!ERR static
+=== let $x := 1 return $x(1)
+!ERR XPTY0004
+=== //book/title + 1
+!ERR XPTY0004
+=== string((1, 2))
+!ERR XPTY0004
+=== substring('a', 'b')
+!ERR XPTY0004
+=== parse-json('{bad')
+!ERR FOJS0001

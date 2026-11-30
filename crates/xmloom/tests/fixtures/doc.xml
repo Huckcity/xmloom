@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<library xmlns:x="urn:extra" founded="1901">
+  <!-- catalogue -->
+  <?render mode="list"?>
+  <shelf id="s1" topic="history">
+    <book id="b1" year="1990" lang="en"><title>The Long Road</title><author>Ada Moss</author><price currency="EUR">12.50</price><tags>travel memoir</tags></book>
+    <book id="b2" year="2005" lang="fr"><title>Les Rivières</title><author>Luc Durand</author><author>Marie Roy</author><price currency="EUR">20</price></book>
+    <book id="b3" year="1875" lang="en"><title>Old Maps</title><author>J. Finch</author><price currency="GBP">7.25</price><x:note>rare</x:note></book>
+  </shelf>
+  <shelf id="s2" topic="science">
+    <book id="b4" year="2019" lang="de"><title>Kleine Zahlen</title><author>Eva Kühn</author><price currency="EUR">31.00</price><tags>maths numbers</tags></book>
+    <book id="b5" year="2019" lang="en"><title>Big Numbers</title><author>Ada Moss</author><price currency="USD">18.99</price></book>
+    <magazine id="m1" issue="42"><title>Lab Monthly</title></magazine>
+  </shelf>
+  <shelf id="s3" topic="empty"/>
+</library>

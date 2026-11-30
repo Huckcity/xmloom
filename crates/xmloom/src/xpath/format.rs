@@ -152,7 +152,7 @@ pub fn words(n: i128, ordinal: bool) -> String {
             return if ordinal { ORD_TENS[t] } else { TENS[t] }.to_string();
         }
         return format!(
-            "{} {}",
+            "{}-{}",
             TENS[t],
             if ordinal { ORD_ONES[o] } else { ONES[o] }
         );
@@ -273,11 +273,7 @@ pub fn format_int_token(
         "I" => roman(a).to_uppercase(),
         "w" => words(a, ordinal),
         "W" => words(a, ordinal).to_uppercase(),
-        "Ww" => words(a, ordinal)
-            .split(' ')
-            .map(title)
-            .collect::<Vec<_>>()
-            .join(" "),
+        "Ww" => title(&words(a, ordinal)),
         _ => {
             if let Some(d) = parse_digit_pattern(token)? {
                 let s = format_digits(a, &d);
@@ -358,12 +354,19 @@ fn circled(n: i128, start: u32, count: i128) -> String {
     }
 }
 
+/// Capitalise the first letter of every word (words split at spaces and hyphens).
 fn title(w: &str) -> String {
-    let mut c = w.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-        None => String::new(),
+    let mut out = String::with_capacity(w.len());
+    let mut start = true;
+    for c in w.chars() {
+        if start {
+            out.extend(c.to_uppercase());
+        } else {
+            out.push(c);
+        }
+        start = c == ' ' || c == '-';
     }
+    out
 }
 
 #[derive(Debug)]
@@ -387,10 +390,8 @@ pub fn parse_digit_pattern(tok: &str) -> XResult<Option<DigitPattern>> {
         return Ok(None);
     }
     if !has_digit {
-        return Err(XError::new(
-            "FODF1310",
-            "Picture contains no mandatory digit",
-        ));
+        // no mandatory digit: not a decimal digit pattern (callers fall back to '1')
+        return Ok(None);
     }
     let mut zero: Option<char> = None;
     let mut min_digits = 0;
@@ -540,6 +541,12 @@ pub fn format_integer_picture(n: i128, pic: &str, lang: Option<&str>) -> XResult
         return Err(XError::new(
             "FODF1310",
             format!("Invalid format modifier '{}'", modi),
+        ));
+    }
+    if tok.chars().any(|c| digit_value(c).is_some()) && parse_digit_pattern(tok)?.is_none() {
+        return Err(XError::new(
+            "FODF1310",
+            format!("Invalid decimal digit pattern '{}'", tok),
         ));
     }
     format_int_token(n, tok, ordinal, lang)

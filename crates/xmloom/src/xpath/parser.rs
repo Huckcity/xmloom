@@ -1073,54 +1073,8 @@ impl<'a> Parser<'a> {
                     || c.is_ascii_digit()
                     || c == '?' && false
                 {
-                    // exclude operator keywords which would follow a lone '/'
-                    if is_ncname_start(c) {
-                        let save = self.pos;
-                        let n = self.ncname().unwrap_or_default();
-                        self.ws()?;
-                        let nxt = self.peek();
-                        self.pos = save;
-                        let is_op = matches!(
-                            n.as_str(),
-                            "div"
-                                | "mod"
-                                | "idiv"
-                                | "and"
-                                | "or"
-                                | "eq"
-                                | "ne"
-                                | "lt"
-                                | "le"
-                                | "gt"
-                                | "ge"
-                                | "is"
-                                | "union"
-                                | "intersect"
-                                | "except"
-                                | "instance"
-                                | "treat"
-                                | "castable"
-                                | "cast"
-                                | "to"
-                                | "return"
-                                | "satisfies"
-                                | "else"
-                                | "then"
-                                | "in"
-                        );
-                        if is_op {
-                            // ambiguous: treat as name test only if followed by something that can't follow an operator
-                            return Ok(matches!(
-                                nxt,
-                                None | Some(')')
-                                    | Some(']')
-                                    | Some(',')
-                                    | Some('/')
-                                    | Some('[')
-                                    | Some('}')
-                            ));
-                        }
-                    }
+                    // leading-lone-slash constraint (XPath 3.1 A.3.4.2): any token that can
+                    // start a relative path makes '/' the start of a path, operators included
                     if c == '*' {
                         // "/ * 3" ambiguity: treat '*' as name test
                         return Ok(true);

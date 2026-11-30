@@ -1,0 +1,1 @@
+<r><t>Call </t><num ex="555" line="1234"/><t> or </t><num ex="555" line="9876"/><t> today</t><p>a</p><p>b</p><p>c</p><fmt>1,234.50 -7.0% 003</fmt><date>Friday 4th July 2025</date><pad>001/002/003</pad><tok>three two one</tok>a&lt;&amp;&gt;b&lt;&amp;&gt;cMIXED CASE äöü<cdata>ABCDEF</cdata></r>

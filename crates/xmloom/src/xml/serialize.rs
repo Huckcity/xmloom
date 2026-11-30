@@ -859,7 +859,7 @@ fn adaptive_item(i: &Item, p: &SerParams, out: &mut String) -> XResult<()> {
             Atomic::QName(q) => out.push_str(&format!("Q{{{}}}{}", q.ns_str(), q.local)),
             _ => out.push_str(&format!(
                 "xs:{}(\"{}\")",
-                a.type_of().local_name(),
+                a.type_of().primitive().local_name(),
                 a.to_str()
             )),
         },

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>xmloom — XSLT 3.0, XPath 3.1 &amp; Schematron in Rust · e-invoice validator</title>
-<meta name="description" content="Validate EN 16931 and Peppol BIS e-invoices in your browser, and run XSLT 3.0 / XPath 3.1 — a pure-Rust engine compiled to WebAssembly. Nothing leaves your machine.">
+<meta name="description" content="Validate EN 16931, Peppol BIS and XRechnung e-invoices in your browser, and run XSLT 3.0 / XPath 3.1 — a pure-Rust engine compiled to WebAssembly. Nothing leaves your machine.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f2a5a'/%3E%3Cpath d='M8 6v20M14 6v20M20 6v20M26 6v20' stroke='%23e9dfc9' stroke-width='3'/%3E%3Cpath d='M4 11h24M4 21h24' stroke='%23c0392b' stroke-width='3'/%3E%3C/svg%3E">
 </head>
@@ -27,7 +27,7 @@
   <section class="hero wrap">
     <p class="kicker">XSLT 3.0 · XPath 3.1 · ISO Schematron · pure Rust</p>
     <h1>Validate EU e-invoices without Java.</h1>
-    <p class="lede">xmloom runs the official EN&nbsp;16931, Peppol BIS and XRechnung validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>validation reports identical to Saxon’s on all 3,378 runs</strong> we judged (five rule sets). Your file never leaves this page.</p>
+    <p class="lede">xmloom runs the official EN&nbsp;16931, Peppol BIS and XRechnung validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>validation reports identical to Saxon’s on all 3,818 runs</strong> we judged (seven rule sets, 2,653 test invoices). Your file never leaves this page.</p>
   </section>
 
   <section id="validate" class="panel wrap">
@@ -87,10 +87,10 @@
       <p class="hint">Every number below comes from an external judge: the W3C test suites and Saxon-HE 13.1 as the reference implementation.</p>
     </div>
     <div class="stats">
-      <figure><b>3,378 / 3,378</b><figcaption>e-invoice validation reports identical to Saxon-HE (EN 16931 official XSLT, Peppol BIS 3 and CEN Schematron)</figcaption></figure>
-      <figure><b id="ev-qt3">98.6%</b><figcaption>of the 21,855 applicable W3C QT3 tests for XPath 3.1</figcaption></figure>
-      <figure><b id="ev-xslt">88.7%</b><figcaption>of the 7,721 applicable W3C XSLT 3.0 tests (streaming, schema-aware and package tests excluded)</figcaption></figure>
-      <figure><b>faster</b><figcaption>than Saxon-HE on all five XSLT throughput tests and on every native-Schematron rule set</figcaption></figure>
+      <figure><b>3,818 / 3,818</b><figcaption>e-invoice validation reports identical to Saxon-HE (EN 16931 official XSLT; Peppol BIS 3, CEN and XRechnung Schematron)</figcaption></figure>
+      <figure><b id="ev-qt3">98.7%</b><figcaption>of the 21,855 applicable W3C QT3 tests for XPath 3.1</figcaption></figure>
+      <figure><b id="ev-xslt">87.7%</b><figcaption>of the 8,165 applicable W3C XSLT 3.0 tests, packages included (streaming and schema-aware tests excluded)</figcaption></figure>
+      <figure><b>faster</b><figcaption>than Saxon-HE on all five XSLT throughput tests and on all seven e-invoice rule sets</figcaption></figure>
     </div>
     <p class="fine">Full tables, methodology and known gaps are in the <a href="https://github.com/Huckcity/xmloom#conformance">README</a>.</p>
   </section>

@@ -1,0 +1,1 @@
+<r><e expr="count(//sec)">3</e><e expr="string-join(//h)">IntroDetailEnd</e><e expr="sum($nums)">6</e><e expr="//sec[h = $want]/p/string()">More</e></r>
