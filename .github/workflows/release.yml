@@ -73,7 +73,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux || 'auto' }}
-          args: --release -m crates/xmloom-py/pyproject.toml -o dist
+          args: --release -m crates/xmloom-py/Cargo.toml -o dist
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*.whl

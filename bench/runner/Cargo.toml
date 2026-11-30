@@ -6,4 +6,6 @@ publish = false
 
 [dependencies]
 xmloom = { path = "../../crates/xmloom" }
+
+[target.'cfg(unix)'.dependencies]
 pprof = { version = "0.15", features = ["flamegraph"] }

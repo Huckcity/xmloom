@@ -12,7 +12,7 @@ validation (EN 16931, Peppol BIS 3, XRechnung 3.0) without Java/Saxon.
   with Saxon-generated expected results (`bench/scripts/gen_fixtures.py`); run by `cargo test`.
 - `crates/xmloom-cli` — `xmloom` binary (Saxon-style transform flags incl. `-lib:`, `xpath`,
   `schematron`, `validate` batch mode, `einvoice` with rules fetched at pinned commits).
-- `bench/runner` — conformance drivers (`runner qt3`, `runner xslt30`, `runner profile`).
+- `bench/runner` — conformance drivers (`runner qt3`, `runner xslt30`; `runner profile` is Unix-only, build with `--profile profiling`).
 - `bench/scripts/einvoice_judge.py` — independent judge vs Saxon-HE (saxonche) + SchXslt.
 - `bench/corpus/` (gitignored): fetched by `bench/scripts/fetch_corpora.sh` at pinned commits.
 - `bench/tools/` (gitignored): SchXslt, Saxon-compiled Peppol/CEN/XRechnung XSLT.

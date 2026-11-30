@@ -55,5 +55,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: pip install maturin pytest
-      - run: maturin build --release -m crates/xmloom-py/pyproject.toml -o dist
+      - run: maturin build --release -m crates/xmloom-py/Cargo.toml -o dist
       - run: pip install dist/*.whl && pytest -q crates/xmloom-py/tests
