@@ -27,6 +27,7 @@ struct Env {
     collation: Option<String>,
     schema: bool,
     streaming: bool,
+    packages: Vec<PathBuf>,
 }
 
 #[derive(Clone)]
@@ -89,6 +90,15 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
                 env.collections.push((uri, files));
             }
             "collation" => env.collation = attr(&c, "uri"),
+            "package" => {
+                if let Some(f) = attr(&c, "file") {
+                    if attr(&c, "role").as_deref() == Some("principal") {
+                        env.stylesheets.insert(0, dir.join(f));
+                    } else {
+                        env.packages.push(dir.join(f));
+                    }
+                }
+            }
             "schema" => env.schema = true,
             _ => {}
         }
@@ -310,17 +320,6 @@ fn run_case(tc: &NodeRef, dir: &Path, envs: &HashMap<String, Env>) -> TestResult
         .find(|c| &*c.local_name() == "result")
         .unwrap();
     let expected = children(&result_el).into_iter().next().unwrap();
-    if children(&test)
-        .iter()
-        .any(|c| &*c.local_name() == "package")
-    {
-        return TestResult {
-            name,
-            status: "n/a",
-            detail: "packages (xsl:package/xsl:use-package) not supported".into(),
-            result_xml: None,
-        };
-    }
     let outcome = execute(&test, dir, &env);
     let (ok, detail) = check(&expected, &outcome, &test);
     let status = if ok {
@@ -382,8 +381,8 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
         {
             ss_file = attr(&c, "file").map(|f| dir.join(f));
         }
-        if &*c.local_name() == "package" {
-            return Err(XError::new("NA", "packages not supported"));
+        if &*c.local_name() == "package" && attr(&c, "role").as_deref() == Some("principal") {
+            ss_file = attr(&c, "file").map(|f| dir.join(f));
         }
     }
     if ss_file.is_none() {
@@ -418,7 +417,40 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     }
     let bytes = std::fs::read(&ss_file).map_err(|e| XError::new("NA", e.to_string()))?;
     let text = decode_bytes(&bytes).map_err(|e| XError::new("XTSE0010", e))?;
+    // library packages from the environment and the test
+    let mut pkg_files: Vec<PathBuf> = env.packages.clone();
+    for c in children(test) {
+        if &*c.local_name() == "package" && attr(&c, "role").as_deref() != Some("principal") {
+            if let Some(f) = attr(&c, "file") {
+                pkg_files.push(dir.join(f));
+            }
+        }
+    }
+    let mut packages = vec![];
+    for pf in pkg_files {
+        if let Ok(b) = std::fs::read(&pf) {
+            if let Ok(t) = decode_bytes(&b) {
+                if let Ok(d) = parse_document(
+                    &t,
+                    &ParseOptions {
+                        namespaces: true,
+                        ..Default::default()
+                    },
+                ) {
+                    if let Some(r) = d.root().children().find(|x| x.kind() == NodeKind::Element) {
+                        packages.push(xmloom::xslt::compile::PackageSource {
+                            name: attr(&r, "name").unwrap_or_default(),
+                            version: attr(&r, "package-version").unwrap_or_else(|| "1".into()),
+                            text: t,
+                            base_uri: Some(xmloom::uri::path_to_uri(&pf)),
+                        });
+                    }
+                }
+            }
+        }
+    }
     let opts = CompileOptions {
+        packages,
         base_uri: Some(xmloom::uri::path_to_uri(&ss_file)),
         static_params: static_params.clone(),
         allow_file_access: true,

@@ -249,6 +249,17 @@ impl Transform {
             let r = call_user_function(&mut ctx, idx, args.clone())?;
             ctx.xs.out.items(r)?;
         } else if let Some(t) = &self.initial_template {
+            if let Some(pubs) = &ss.public_templates {
+                if !pubs.contains(t) {
+                    return Err(XError::new(
+                        "XTDE0040",
+                        format!(
+                            "Template {} is not public and cannot be used as an initial template",
+                            t.lexical()
+                        ),
+                    ));
+                }
+            }
             let ti = *ss.named.get(t).ok_or_else(|| {
                 XError::new("XTDE0040", format!("No template named {}", t.lexical()))
             })?;

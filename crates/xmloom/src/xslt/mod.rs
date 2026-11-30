@@ -462,4 +462,6 @@ pub struct Stylesheet {
     pub modules: Vec<String>,
     pub module_imports: Vec<Vec<usize>>,
     pub at: Option<AT>,
+    /// when the principal module is an xsl:package: named templates eligible as initial templates
+    pub public_templates: Option<std::collections::HashSet<QName>>,
 }

@@ -16,8 +16,18 @@ use std::rc::Rc;
 
 pub const XSL: &str = "http://www.w3.org/1999/XSL/Transform";
 
+/// A library package available to xsl:use-package
+#[derive(Clone, Default)]
+pub struct PackageSource {
+    pub name: String,
+    pub version: String,
+    pub text: String,
+    pub base_uri: Option<String>,
+}
+
 #[derive(Clone, Default)]
 pub struct CompileOptions {
+    pub packages: Vec<PackageSource>,
     pub base_uri: Option<String>,
     pub static_params: Vec<(QName, Seq)>,
     /// in-memory modules for xsl:include/import (uri -> text)
@@ -72,6 +82,156 @@ struct Builder<'a> {
     /// modes referenced by apply-templates (None = unnamed)
     used_modes: Vec<Option<QName>>,
     declared_modes: bool,
+    // ---- packages ----
+    doc_pkg: HashMap<u64, usize>,
+    pkg_stack: Vec<usize>,
+    pkgs: Vec<PkgInfo>,
+    /// use-package element (doc id, idx) -> used package instance
+    use_target: HashMap<(u64, u32), usize>,
+    pkg_fns: Vec<Rc<HashMap<(QName, usize), usize>>>,
+    pkg_globals: Vec<Rc<HashMap<QName, usize>>>,
+    pkg_templates: Vec<HashMap<QName, QName>>,
+    pkg_modes: Vec<HashMap<Option<QName>, Option<QName>>>,
+    /// override declaration (doc id, idx) -> mangled name of the overridden component (with arity for functions)
+    original_of: HashMap<(u64, u32), (QName, usize)>,
+    vis_of: HashMap<(u64, u32), Vis>,
+}
+
+struct PkgInfo {
+    is_package: bool,
+    uses: Vec<(usize, NodeRef)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Vis {
+    Public,
+    Private,
+    Final,
+    Abstract,
+    Hidden,
+}
+
+fn parse_vis(v: &str) -> Option<Vis> {
+    Some(match v.trim() {
+        "public" => Vis::Public,
+        "private" => Vis::Private,
+        "final" => Vis::Final,
+        "abstract" => Vis::Abstract,
+        "hidden" => Vis::Hidden,
+        _ => return None,
+    })
+}
+
+/// Name of a component private to package instance `pkg` (pkg 0 keeps plain names)
+pub fn mangle(pkg: usize, q: &QName) -> QName {
+    if pkg == 0 {
+        return q.clone();
+    }
+    QName::new(
+        q.prefix.as_deref(),
+        Some(&format!("xmloom-pkg:{}:{}", pkg, q.ns_str())),
+        &q.local,
+    )
+}
+
+/// Compare package versions: numeric parts (trailing zeros ignored), then release > pre-release
+pub fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let split = |x: &str| -> (Vec<u64>, Option<String>) {
+        let x = x.trim();
+        let (num, pre) = match x.find('-') {
+            Some(i) => (&x[..i], Some(x[i + 1..].to_string())),
+            None => (x, None),
+        };
+        let mut parts: Vec<u64> = num.split('.').map(|p| p.parse().unwrap_or(0)).collect();
+        while parts.len() > 1 && *parts.last().unwrap() == 0 {
+            parts.pop();
+        }
+        (parts, pre)
+    };
+    let (na, pa) = split(a);
+    let (nb, pb) = split(b);
+    na.cmp(&nb).then_with(|| match (pa, pb) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (Some(x), Some(y)) => x.cmp(&y),
+    })
+}
+
+fn version_matches(spec: &str, v: &str) -> bool {
+    use std::cmp::Ordering::*;
+    for alt in spec.split(',') {
+        let a = alt.trim();
+        if let Some((lo, hi)) = a.split_once("to") {
+            let (lo, hi) = (lo.trim(), hi.trim());
+            let lo_ok = lo.is_empty() || version_cmp(v, lo) != Less;
+            let hi_ok = hi.is_empty() || version_cmp(v, hi) != Greater || {
+                // "to 2.0" also admits 2.0.x
+                let hv: Vec<&str> = hi.split('.').collect();
+                let vv: Vec<&str> = v.split(['.', '-']).collect();
+                vv.len() > hv.len() && vv[..hv.len()] == hv[..]
+            };
+            if lo_ok && hi_ok {
+                return true;
+            }
+            continue;
+        }
+        if a.ends_with('+') && version_cmp(v, a.trim_end_matches('+')) != Less {
+            return true;
+        }
+        if version_matches_old(a, v) {
+            return true;
+        }
+    }
+    false
+}
+
+fn version_matches_old(spec: &str, v: &str) -> bool {
+    let norm = |x: &str| -> Vec<u64> {
+        let mut parts: Vec<u64> = x
+            .trim()
+            .split(['.', '-'])
+            .filter_map(|p| p.parse().ok())
+            .collect();
+        while parts.len() > 1 && *parts.last().unwrap() == 0 {
+            parts.pop();
+        }
+        parts
+    };
+    for alt in spec.split(',') {
+        let a = alt.trim();
+        if a == "*" || a.is_empty() {
+            return true;
+        }
+        if let Some(pfx) = a.strip_suffix(".*") {
+            let pv = norm(pfx);
+            let vv = norm(v);
+            if vv.len() >= pv.len() && vv[..pv.len()] == pv[..] || norm(v) == pv {
+                return true;
+            }
+            continue;
+        }
+        if let Some(lo) = a.strip_suffix('+') {
+            if norm(v) >= norm(lo) {
+                return true;
+            }
+            continue;
+        }
+        if let Some((lo, hi)) = a.split_once(" to ") {
+            let vv = norm(v);
+            let lo_ok = lo.trim().is_empty() || vv >= norm(lo);
+            let hiv = norm(hi);
+            let hi_ok = vv <= hiv || (vv.len() > hiv.len() && vv[..hiv.len()] == hiv[..]);
+            if lo_ok && hi_ok {
+                return true;
+            }
+            continue;
+        }
+        if norm(a) == norm(v) {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_xsl(e: &NodeRef, local: &str) -> bool {
@@ -200,6 +360,16 @@ pub fn compile_stylesheet(text: &str, opts: &CompileOptions) -> XResult<Rc<Style
         module_imports: vec![],
         used_modes: vec![],
         declared_modes: false,
+        doc_pkg: HashMap::new(),
+        pkg_stack: vec![0],
+        pkgs: vec![],
+        use_target: HashMap::new(),
+        pkg_fns: vec![],
+        pkg_globals: vec![],
+        pkg_templates: vec![],
+        pkg_modes: vec![],
+        original_of: HashMap::new(),
+        vis_of: HashMap::new(),
     };
     STATIC_VALS.with(|sv| sv.borrow_mut().clear());
     for (q, v) in &opts.static_params {
@@ -207,11 +377,420 @@ pub fn compile_stylesheet(text: &str, opts: &CompileOptions) -> XResult<Rc<Style
         STATIC_VALS.with(|sv| sv.borrow_mut().insert(q.clone(), v.clone()));
     }
     let root = b.load_module_text(text, opts.base_uri.clone())?;
+    b.pkgs.push(PkgInfo {
+        is_package: is_xsl(&root, "package"),
+        uses: vec![],
+    });
     b.gather(&root, opts.base_uri.clone().unwrap_or_default())?;
     b.build()
 }
 
 impl<'a> Builder<'a> {
+    /// Name-match for xsl:expose / xsl:accept tokens
+    fn names_match(tok: &str, e: &NodeRef, name: &QName, arity: Option<usize>) -> bool {
+        let (t, ar) = match tok.rsplit_once('#') {
+            Some((a, b)) if b.chars().all(|c| c.is_ascii_digit()) => (a, b.parse::<usize>().ok()),
+            _ => (tok, None),
+        };
+        if let (Some(want), Some(have)) = (ar, arity) {
+            if want != have {
+                return false;
+            }
+        }
+        if t == "*" {
+            return true;
+        }
+        if let Some(pfx) = t.strip_suffix(":*") {
+            return e
+                .lookup_prefix(pfx)
+                .map(|u| *u == *name.ns_str())
+                .unwrap_or(false);
+        }
+        if let Some(l) = t.strip_prefix("*:") {
+            return *name.local == *l;
+        }
+        if let Some(rest) = t.strip_prefix("Q{") {
+            if let Some((u, l)) = rest.split_once('}') {
+                return name.ns_str() == u && (l == "*" || *name.local == *l);
+            }
+        }
+        let (p, l) = match t.split_once(':') {
+            Some((p, l)) => (p, l),
+            None => ("", t),
+        };
+        let u = if p.is_empty() {
+            None
+        } else {
+            e.lookup_prefix(p)
+        };
+        if !p.is_empty() && u.is_none() {
+            return false;
+        }
+        *name.local == *l && name.ns_str() == u.as_deref().unwrap_or("")
+    }
+
+    /// Compute visibility of every component and per-package name maps (plain -> mangled).
+    fn package_maps(
+        &mut self,
+        decls: &[Decl],
+    ) -> XResult<(
+        Vec<HashMap<(char, QName, usize), (QName, usize)>>,
+        HashMap<(u64, u32), Vis>,
+    )> {
+        let n = self.pkgs.len();
+        struct C {
+            kind: char,
+            pkg: usize,
+            name: QName,
+            arity: usize,
+            vis: Vis,
+            ov: Option<usize>,
+            elem: NodeRef,
+        }
+        let mut comps: Vec<C> = vec![];
+        let mut expose: Vec<Vec<NodeRef>> = vec![vec![]; n];
+        for d in decls {
+            if is_xsl(&d.elem, "expose") {
+                let pkg = self.pkg_of(&d.elem);
+                expose[pkg].push(d.elem.clone());
+            }
+        }
+        for d in decls {
+            let e = &d.elem;
+            let pkg = self.pkg_of(e);
+            if is_xsl(e, "expose") {
+                continue;
+            }
+            let kind = match xsl_local(e).as_deref() {
+                Some("function") => 'f',
+                Some("template") if get_attr(e, "name").is_some() => 't',
+                Some("variable") | Some("param") => 'v',
+                Some("attribute-set") => 'a',
+                Some("mode") if get_attr(e, "name").is_some() => 'm',
+                _ => continue,
+            };
+            let sc = self.static_sc(e);
+            let name = resolve_qname(&get_attr(e, "name").unwrap_or_default(), &sc, false)?;
+            let arity = if kind == 'f' {
+                elem_children(e)
+                    .iter()
+                    .filter(|c| is_xsl(c, "param"))
+                    .count()
+            } else {
+                0
+            };
+            let explicit = get_attr(e, "visibility").and_then(|v| parse_vis(&v));
+            let ov = self.override_target(e);
+            let vis = match explicit {
+                Some(v) => v,
+                None => {
+                    let mut v = if self.pkgs[pkg].is_package && kind != 'v'
+                        || self.pkgs[pkg].is_package && kind == 'v'
+                    {
+                        Vis::Private
+                    } else {
+                        Vis::Public
+                    };
+                    if ov.is_none() {
+                        let kname = match kind {
+                            'f' => "function",
+                            't' => "template",
+                            'v' => "variable",
+                            'a' => "attribute-set",
+                            _ => "mode",
+                        };
+                        for ex in &expose[pkg] {
+                            let comp = get_attr(ex, "component").unwrap_or_default();
+                            if comp != kname && comp != "*" {
+                                continue;
+                            }
+                            let names = get_attr(ex, "names").unwrap_or_default();
+                            if names.split_whitespace().any(|t| {
+                                Self::names_match(
+                                    t,
+                                    ex,
+                                    &name,
+                                    if kind == 'f' { Some(arity) } else { None },
+                                )
+                            }) {
+                                if let Some(nv) =
+                                    get_attr(ex, "visibility").and_then(|x| parse_vis(&x))
+                                {
+                                    v = nv;
+                                }
+                            }
+                        }
+                    }
+                    v
+                }
+            };
+            if kind == 'v' && is_xsl(e, "param") && matches!(vis, Vis::Abstract) {
+                return serr("XTSE3040", "A stylesheet parameter cannot be abstract");
+            }
+            comps.push(C {
+                kind,
+                pkg,
+                name,
+                arity,
+                vis,
+                ov,
+                elem: e.clone(),
+            });
+        }
+        // expose names must match something when not wildcards (XTSE3020)
+        for (pkg, exs) in expose.iter().enumerate() {
+            for ex in exs {
+                let comp = get_attr(ex, "component").unwrap_or_default();
+                for t in get_attr(ex, "names").unwrap_or_default().split_whitespace() {
+                    if t.contains('*') {
+                        continue;
+                    }
+                    let kind = match comp.as_str() {
+                        "function" => 'f',
+                        "template" => 't',
+                        "variable" => 'v',
+                        "attribute-set" => 'a',
+                        "mode" => 'm',
+                        _ => continue,
+                    };
+                    if !comps.iter().any(|c| {
+                        c.pkg == pkg
+                            && c.kind == kind
+                            && c.ov.is_none()
+                            && Self::names_match(
+                                t,
+                                ex,
+                                &c.name,
+                                if kind == 'f' { Some(c.arity) } else { None },
+                            )
+                    }) {
+                        return serr(
+                            "XTSE3020",
+                            format!("xsl:expose names '{}' but no such component exists", t),
+                        );
+                    }
+                }
+            }
+        }
+        let mut maps: Vec<HashMap<(char, QName, usize), (QName, usize)>> = vec![HashMap::new(); n];
+        let mut vis_of: HashMap<(u64, u32), Vis> = HashMap::new();
+        for c in &comps {
+            vis_of.insert((c.elem.doc.id, c.elem.idx), c.vis);
+            maps[c.pkg].insert(
+                (c.kind, c.name.clone(), c.arity),
+                (mangle(c.pkg, &c.name), c.arity),
+            );
+        }
+        // exports: components visible to users of a package (own public + re-exported accepted)
+        // (kind, name, arity) -> (mangled target, visibility)
+        let mut exports: Vec<HashMap<(char, QName, usize), (QName, Vis)>> = vec![HashMap::new(); n];
+        for c in comps.iter().filter(|c| c.ov.is_none()) {
+            if matches!(c.vis, Vis::Public | Vis::Final | Vis::Abstract) {
+                exports[c.pkg].insert(
+                    (c.kind, c.name.clone(), c.arity),
+                    (mangle(c.pkg, &c.name), c.vis),
+                );
+            }
+        }
+        // process users after the packages they use (instances are numbered in discovery order)
+        for p in (0..n).rev() {
+            let uses: Vec<(usize, NodeRef)> = self.pkgs[p].uses.clone();
+            for (q, use_el) in uses {
+                let accepts: Vec<NodeRef> = elem_children(&use_el)
+                    .into_iter()
+                    .filter(|a| is_xsl(a, "accept"))
+                    .collect();
+                let items: Vec<((char, QName, usize), (QName, Vis))> = exports[q]
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                for ((kind, cname, arity), (target, vis)) in items {
+                    let kname = match kind {
+                        'f' => "function",
+                        't' => "template",
+                        'v' => "variable",
+                        'a' => "attribute-set",
+                        _ => "mode",
+                    };
+                    let mut acc_vis = match vis {
+                        Vis::Abstract => Vis::Abstract,
+                        _ => Vis::Private,
+                    };
+                    let mut explicitly = false;
+                    for a in &accepts {
+                        let comp = get_attr(a, "component").unwrap_or_default();
+                        if comp != kname && comp != "*" {
+                            continue;
+                        }
+                        if get_attr(a, "names")
+                            .unwrap_or_default()
+                            .split_whitespace()
+                            .any(|t| {
+                                Self::names_match(
+                                    t,
+                                    a,
+                                    &cname,
+                                    if kind == 'f' { Some(arity) } else { None },
+                                )
+                            })
+                        {
+                            if let Some(v) = get_attr(a, "visibility").and_then(|x| parse_vis(&x)) {
+                                if v == Vis::Abstract && vis != Vis::Abstract {
+                                    return serr(
+                                        "XTSE3040",
+                                        "xsl:accept cannot make a component abstract",
+                                    );
+                                }
+                                if vis == Vis::Final && v == Vis::Public {
+                                    acc_vis = Vis::Final;
+                                } else {
+                                    acc_vis = v;
+                                }
+                                explicitly = true;
+                            }
+                        }
+                    }
+                    let _ = explicitly;
+                    if acc_vis == Vis::Hidden {
+                        continue;
+                    }
+                    let key = (kind, cname.clone(), arity);
+                    let overridden = comps.iter().any(|o| {
+                        o.pkg == p
+                            && o.ov == Some(q)
+                            && o.kind == kind
+                            && o.name == cname
+                            && o.arity == arity
+                    });
+                    if overridden {
+                        continue;
+                    }
+                    if let Some(existing) = maps[p].get(&key) {
+                        if existing.0 != target {
+                            if kind != 'm' {
+                                return serr(
+                                    "XTSE3050",
+                                    format!(
+                                        "Component {} conflicts with a component of a used package",
+                                        cname.lexical()
+                                    ),
+                                );
+                            }
+                            continue;
+                        }
+                    }
+                    maps[p].insert(key.clone(), (target.clone(), arity));
+                    if matches!(acc_vis, Vis::Public | Vis::Final | Vis::Abstract) {
+                        exports[p].insert(key, (target, acc_vis));
+                    }
+                }
+            }
+        }
+        // overrides rebind every reference to the overridden component
+        for o in comps.iter().filter(|c| c.ov.is_some()) {
+            let q = o.ov.unwrap();
+            let key = (o.kind, o.name.clone(), o.arity);
+            let (orig, ovis) = match exports[q].get(&key) {
+                Some((t, v)) => (t.clone(), *v),
+                None => {
+                    let private = comps.iter().any(|c| {
+                        c.pkg == q && c.kind == o.kind && c.name == o.name && c.arity == o.arity
+                    });
+                    return serr(
+                        if private { "XTSE3060" } else { "XTSE3058" },
+                        format!(
+                            "xsl:override: no overridable component {} in the used package",
+                            o.name.lexical()
+                        ),
+                    );
+                }
+            };
+            if !matches!(ovis, Vis::Public | Vis::Abstract) {
+                return serr(
+                    "XTSE3060",
+                    format!(
+                        "Component {} cannot be overridden (visibility {:?})",
+                        o.name.lexical(),
+                        ovis
+                    ),
+                );
+            }
+            let mangled = (mangle(o.pkg, &o.name), o.arity);
+            for m in maps.iter_mut() {
+                for v in m.values_mut() {
+                    if v.0 == orig && v.1 == o.arity {
+                        *v = mangled.clone();
+                    }
+                }
+            }
+            maps[o.pkg].insert(key, mangled);
+            self.original_of
+                .insert((o.elem.doc.id, o.elem.idx), (orig, o.arity));
+        }
+        // abstract components left un-overridden in the top-level package (XTSE3080)
+        for c in comps
+            .iter()
+            .filter(|c| c.vis == Vis::Abstract && c.ov.is_none())
+        {
+            if c.pkg == 0 {
+                return serr(
+                    "XTSE3080",
+                    format!(
+                        "Top-level package contains abstract component {}",
+                        c.name.lexical()
+                    ),
+                );
+            }
+        }
+        Ok((maps, vis_of))
+    }
+
+    /// The top-level declaration (child of xsl:override) enclosing e, if any
+    fn override_decl(&self, e: &NodeRef) -> Option<NodeRef> {
+        let mut cur = Some(e.clone());
+        while let Some(n) = cur {
+            if let Some(p) = n.parent() {
+                if is_xsl(&p, "override") {
+                    return Some(n);
+                }
+            }
+            cur = n.parent();
+        }
+        None
+    }
+
+    fn resolve_mode(&self, e: &NodeRef, m: Option<QName>) -> Option<QName> {
+        let p = match self.override_decl(e).and_then(|d| self.override_target(&d)) {
+            Some(q) => q,
+            None => self.pkg_of(e),
+        };
+        if let Some(mm) = self.pkg_modes.get(p).and_then(|map| map.get(&m)) {
+            return mm.clone();
+        }
+        if p == 0 {
+            return m;
+        }
+        Some(mangle(p, &m.unwrap_or_else(|| QName::local("#unnamed"))))
+    }
+
+    fn is_abstract(&self, e: &NodeRef) -> bool {
+        self.vis_of.get(&(e.doc.id, e.idx)) == Some(&Vis::Abstract)
+    }
+
+    fn pkg_of(&self, e: &NodeRef) -> usize {
+        *self.doc_pkg.get(&e.doc.id).unwrap_or(&0)
+    }
+
+    /// For a declaration inside xsl:override: the package instance being overridden
+    fn override_target(&self, e: &NodeRef) -> Option<usize> {
+        let ov = e.parent()?;
+        if !is_xsl(&ov, "override") {
+            return None;
+        }
+        let up = ov.parent()?;
+        self.use_target.get(&(up.doc.id, up.idx)).copied()
+    }
+
     fn load_module_text(&mut self, text: &str, base: Option<String>) -> XResult<NodeRef> {
         let popts = ParseOptions {
             base_uri: base.clone(),
@@ -222,6 +801,8 @@ impl<'a> Builder<'a> {
         let doc = parse_document(text, &popts).map_err(|e| {
             XError::new("XTSE0010", format!("Stylesheet is not well-formed: {}", e))
         })?;
+        let cur = *self.pkg_stack.last().unwrap_or(&0);
+        self.doc_pkg.insert(doc.id, cur);
         let root = doc
             .root()
             .children()
@@ -340,7 +921,7 @@ impl<'a> Builder<'a> {
             let base = c.base_uri().unwrap_or_else(|| uri.to_string());
             match xsl_local(&c).as_deref() {
                 Some("import") => {
-                    if seen_non_import {
+                    if seen_non_import && !is_xsl(root, "package") {
                         return serr("XTSE0200", "xsl:import must come before other declarations");
                     }
                     let href = get_attr(&c, "href")
@@ -365,6 +946,59 @@ impl<'a> Builder<'a> {
                         own.push(r.clone());
                     }
                     self.stack.pop();
+                }
+                Some("use-package") => {
+                    let name = get_attr(&c, "name").unwrap_or_default();
+                    let spec = get_attr(&c, "package-version").unwrap_or_else(|| "*".into());
+                    let mut best: Option<&PackageSource> = None;
+                    for ps in &self.opts.packages {
+                        if ps.name == name && version_matches(&spec, &ps.version) {
+                            let better = match best {
+                                None => true,
+                                Some(b) => {
+                                    version_cmp(&ps.version, &b.version)
+                                        == std::cmp::Ordering::Greater
+                                }
+                            };
+                            if better {
+                                best = Some(ps);
+                            }
+                        }
+                    }
+                    let src = best.cloned().ok_or_else(|| {
+                        XError::new(
+                            "XTSE3000",
+                            format!("Cannot find package '{}' (version {})", name, spec),
+                        )
+                    })?;
+                    let user_pkg = *self.pkg_stack.last().unwrap();
+                    let k = self.pkgs.len();
+                    self.pkg_stack.push(k);
+                    let r = self.load_module_text(&src.text, src.base_uri.clone())?;
+                    self.pkgs.push(PkgInfo {
+                        is_package: is_xsl(&r, "package"),
+                        uses: vec![],
+                    });
+                    let res = self.gather(
+                        &r,
+                        src.base_uri
+                            .clone()
+                            .unwrap_or_else(|| format!("urn:xmloom:package:{}", k)),
+                    );
+                    self.pkg_stack.pop();
+                    res?;
+                    self.pkgs[user_pkg].uses.push((k, c.clone()));
+                    self.use_target.insert((c.doc.id, c.idx), k);
+                    // overriding declarations belong to the using package
+                    for ov in elem_children(&c) {
+                        if is_xsl(&ov, "override") {
+                            for d in elem_children(&ov) {
+                                if self.use_when(&d)? {
+                                    own.push(d);
+                                }
+                            }
+                        }
+                    }
                 }
                 _ => {
                     seen_non_import = true;
@@ -526,6 +1160,7 @@ impl<'a> Builder<'a> {
             modules: self.modules.clone(),
             module_imports: self.module_imports.clone(),
             at: None,
+            public_templates: None,
         };
         if let Some(d) = decls.iter().find(|d| d.module == 0) {
             if let Some(p) = d.elem.parent() {
@@ -542,6 +1177,7 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        let (name_maps, vis_of) = self.package_maps(&decls)?;
         // static variables become globals too
         let mut global_defs: Vec<(Decl, QName)> = vec![];
         let mut fn_decls: Vec<(usize, &Decl)> = vec![];
@@ -557,6 +1193,7 @@ impl<'a> Builder<'a> {
                         &sc,
                         false,
                     )?;
+                    let name = mangle(self.pkg_of(e), &name);
                     global_defs.push((
                         Decl {
                             elem: e.clone(),
@@ -591,7 +1228,7 @@ impl<'a> Builder<'a> {
                         .iter()
                         .filter(|c| is_xsl(c, "param"))
                         .count();
-                    let key = (name.clone(), arity);
+                    let key = (mangle(self.pkg_of(e), &name), arity);
                     if let Some(p) = fn_prec.get(&key) {
                         if *p == d.prec {
                             return serr(
@@ -611,7 +1248,8 @@ impl<'a> Builder<'a> {
                 Some("template") => {
                     if let Some(n) = get_attr(e, "name") {
                         let sc = self.static_sc(e);
-                        self.named_templates.insert(resolve_qname(&n, &sc, false)?);
+                        let q = resolve_qname(&n, &sc, false)?;
+                        self.named_templates.insert(mangle(self.pkg_of(e), &q));
                     }
                 }
                 Some("attribute-set") => {
@@ -684,6 +1322,54 @@ impl<'a> Builder<'a> {
         for (gi, (_, q)) in order.iter().enumerate() {
             self.globals.insert(q.clone(), gi);
         }
+        // per-package resolution maps
+        for p in 0..self.pkgs.len() {
+            let mut fns: HashMap<(QName, usize), usize> = HashMap::new();
+            let mut gls: HashMap<QName, usize> = HashMap::new();
+            let mut tms: HashMap<QName, QName> = HashMap::new();
+            let mut mds: HashMap<Option<QName>, Option<QName>> = HashMap::new();
+            for ((kind, plain, arity), (mangled, _)) in &name_maps[p] {
+                match kind {
+                    'f' => {
+                        if let Some(&i) = self.user_fns.get(&(mangled.clone(), *arity)) {
+                            fns.insert((plain.clone(), *arity), i);
+                        }
+                    }
+                    'v' => {
+                        if let Some(&i) = self.globals.get(mangled) {
+                            gls.insert(plain.clone(), i);
+                        }
+                    }
+                    't' => {
+                        tms.insert(plain.clone(), mangled.clone());
+                    }
+                    'm' => {
+                        mds.insert(Some(plain.clone()), Some(mangled.clone()));
+                    }
+                    _ => {}
+                }
+            }
+            self.pkg_fns.push(Rc::new(fns));
+            self.pkg_globals.push(Rc::new(gls));
+            self.pkg_templates.push(tms);
+            self.pkg_modes.push(mds);
+        }
+        if self.pkgs.first().map(|p| p.is_package).unwrap_or(false) {
+            let mut pubs = HashSet::new();
+            for d in decls.iter() {
+                if is_xsl(&d.elem, "template") && self.pkg_of(&d.elem) == 0 {
+                    if let Some(n) = get_attr(&d.elem, "name") {
+                        let v = vis_of.get(&(d.elem.doc.id, d.elem.idx)).copied();
+                        if matches!(v, Some(Vis::Public) | Some(Vis::Final)) {
+                            let sc = self.static_sc(&d.elem);
+                            pubs.insert(resolve_qname(&n, &sc, false)?);
+                        }
+                    }
+                }
+            }
+            ss.public_templates = Some(pubs);
+        }
+        self.vis_of = vis_of;
         // base static context
         let mut base = StaticContext::default();
         base.globals = Rc::new(self.globals.clone());
@@ -1092,9 +1778,10 @@ impl<'a> Builder<'a> {
                         Some(n) => Some(resolve_qname(&n, &sc, false)?),
                         None => None,
                     };
-                    if name.is_none() {
+                    if name.is_none() && self.pkg_of(e) == 0 {
                         ss.unnamed_mode_declared = true;
                     }
+                    let name = self.resolve_mode(e, name);
                     let md = ss.modes.entry(name).or_default();
                     if md.declared && false {
                         return serr("XTSE0545", "Duplicate mode declaration");
@@ -1377,6 +2064,29 @@ impl<'a> Builder<'a> {
         sc.default_elem_ns = inherited_attr(e, "xpath-default-namespace").filter(|s| !s.is_empty());
         sc.default_collation = inherited_attr(e, "default-collation");
         sc.base_uri = e.base_uri();
+        let pk = self.pkg_of(e);
+        if pk < self.pkg_fns.len() {
+            sc.user_fns = self.pkg_fns[pk].clone();
+            sc.globals = self.pkg_globals[pk].clone();
+        }
+        if let Some(d) = self.override_decl(e) {
+            if let Some((orig, arity)) = self.original_of.get(&(d.doc.id, d.idx)).cloned() {
+                let xo = QName::new(Some("xsl"), Some(XSL), "original");
+                if is_xsl(&d, "function") {
+                    if let Some(&i) = self.user_fns.get(&(orig.clone(), arity)) {
+                        let mut f = (*sc.user_fns).clone();
+                        f.insert((xo, arity), i);
+                        sc.user_fns = Rc::new(f);
+                    }
+                } else if is_xsl(&d, "variable") || is_xsl(&d, "param") {
+                    if let Some(&i) = self.globals.get(&orig) {
+                        let mut g = (*sc.globals).clone();
+                        g.insert(xo, i);
+                        sc.globals = Rc::new(g);
+                    }
+                }
+            }
+        }
         sc.xpath1_compat = inherited_attr(e, "version")
             .and_then(|v| v.parse::<f64>().ok())
             .map(|v| v < 2.0)
@@ -1504,7 +2214,14 @@ impl<'a> Builder<'a> {
             Some(t) => parse_sequence_type(&t, &sc)?,
             None => SeqType::any(),
         };
-        let body = self.compile_body_skip(e, base, &mut scope, &["param"])?;
+        let body = if self.is_abstract(e) {
+            vec![Instr::Error(
+                "XTDE3052".into(),
+                "Abstract function was invoked but never overridden".into(),
+            )]
+        } else {
+            self.compile_body_skip(e, base, &mut scope, &["param"])?
+        };
         let cache = get_attr(e, "cache")
             .map(|v| parse_yes_no(&v, "cache"))
             .transpose()?
@@ -1530,7 +2247,7 @@ impl<'a> Builder<'a> {
     ) -> XResult<Template> {
         let sc = self.sc_for(e, base);
         let name = match get_attr(e, "name") {
-            Some(n) => Some(resolve_qname(&n, &sc, false)?),
+            Some(n) => Some(mangle(self.pkg_of(e), &resolve_qname(&n, &sc, false)?)),
             None => None,
         };
         let mut scope = VarScope::new();
@@ -1591,6 +2308,8 @@ impl<'a> Builder<'a> {
             }
             None => modes.push(inherited_default_mode(e, &sc)?),
         }
+        let modes: Vec<Option<QName>> =
+            modes.into_iter().map(|m| self.resolve_mode(e, m)).collect();
         let mut params = vec![];
         let mut context_item_absent = false;
         let mut context_item_type = None;
@@ -1621,7 +2340,14 @@ impl<'a> Builder<'a> {
             Some(t) => Some(parse_sequence_type(&t, &sc)?),
             None => None,
         };
-        let body = self.compile_body_skip(e, base, &mut scope, &["param", "context-item"])?;
+        let body = if self.is_abstract(e) {
+            vec![Instr::Error(
+                "XTDE3052".into(),
+                "Abstract template was invoked but never overridden".into(),
+            )]
+        } else {
+            self.compile_body_skip(e, base, &mut scope, &["param", "context-item"])?
+        };
         Ok(Template {
             pattern,
             priority,
@@ -2342,6 +3068,17 @@ impl<'a> Builder<'a> {
                     },
                     m => m,
                 };
+                let mode = match mode {
+                    ModeRef::Named(q) => match self.resolve_mode(e, Some(q)) {
+                        Some(r) => ModeRef::Named(r),
+                        None => ModeRef::Unnamed,
+                    },
+                    ModeRef::Unnamed => match self.resolve_mode(e, None) {
+                        Some(r) => ModeRef::Named(r),
+                        None => ModeRef::Unnamed,
+                    },
+                    m => m,
+                };
                 match &mode {
                     ModeRef::Named(q) => self.used_modes.push(Some(q.clone())),
                     ModeRef::Unnamed => self.used_modes.push(None),
@@ -2374,7 +3111,30 @@ impl<'a> Builder<'a> {
                 let n = self
                     .attr_str(e, "name")?
                     .ok_or_else(|| XError::new("XTSE0010", "xsl:call-template requires name"))?;
-                let name = resolve_qname(&n, &sc, false)?;
+                let plain = resolve_qname(&n, &sc, false)?;
+                let name = if plain.is(XSL, "original") {
+                    let d = self.override_decl(e).ok_or_else(|| {
+                        XError::new("XTSE3075", "xsl:original used outside xsl:override")
+                    })?;
+                    self.original_of
+                        .get(&(d.doc.id, d.idx))
+                        .map(|(q, _)| q.clone())
+                        .ok_or_else(|| {
+                            XError::new(
+                                "XTSE3075",
+                                "xsl:original does not refer to an overridden template",
+                            )
+                        })?
+                } else {
+                    match self
+                        .pkg_templates
+                        .get(self.pkg_of(e))
+                        .and_then(|m| m.get(&plain))
+                    {
+                        Some(m) => m.clone(),
+                        None => mangle(self.pkg_of(e), &plain),
+                    }
+                };
                 if !self.named_templates.contains(&name) {
                     return serr("XTSE0650", format!("No template named {}", n));
                 }
