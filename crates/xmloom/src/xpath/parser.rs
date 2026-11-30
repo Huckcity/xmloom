@@ -41,7 +41,9 @@ impl Default for VarScope {
 
 impl VarScope {
     pub fn new() -> VarScope {
-        VarScope { frames: vec![FrameScope::default()] }
+        VarScope {
+            frames: vec![FrameScope::default()],
+        }
     }
     pub fn declare(&mut self, name: QName) -> usize {
         let f = self.frames.last_mut().unwrap();
@@ -124,8 +126,14 @@ impl Default for StaticContext {
         ns.insert("array".to_string(), ARRAY_NS.to_string());
         ns.insert("xml".to_string(), crate::xml::tree::XML_NS.to_string());
         ns.insert("err".to_string(), ERR_NS.to_string());
-        ns.insert("local".to_string(), "http://www.w3.org/2005/xquery-local-functions".to_string());
-        ns.insert("xsi".to_string(), "http://www.w3.org/2001/XMLSchema-instance".to_string());
+        ns.insert(
+            "local".to_string(),
+            "http://www.w3.org/2005/xquery-local-functions".to_string(),
+        );
+        ns.insert(
+            "xsi".to_string(),
+            "http://www.w3.org/2001/XMLSchema-instance".to_string(),
+        );
         StaticContext {
             namespaces: ns,
             default_elem_ns: None,
@@ -155,23 +163,61 @@ fn perr<T>(msg: impl Into<String>) -> XResult<T> {
 }
 
 const RESERVED_FN: &[&str] = &[
-    "attribute", "comment", "document-node", "element", "empty-sequence", "function", "if", "item", "namespace-node", "node", "processing-instruction", "schema-attribute", "schema-element", "switch", "text", "typeswitch", "array", "map",
+    "attribute",
+    "comment",
+    "document-node",
+    "element",
+    "empty-sequence",
+    "function",
+    "if",
+    "item",
+    "namespace-node",
+    "node",
+    "processing-instruction",
+    "schema-attribute",
+    "schema-element",
+    "switch",
+    "text",
+    "typeswitch",
+    "array",
+    "map",
 ];
 
 /// Parse a complete XPath expression.
 pub fn parse_xpath(s: &str, sc: &StaticContext, scope: &mut VarScope) -> XResult<Expr> {
-    let mut p = Parser { s, pos: 0, sc, scope, depth: 0 };
+    let mut p = Parser {
+        s,
+        pos: 0,
+        sc,
+        scope,
+        depth: 0,
+    };
     let e = p.expr()?;
     p.ws()?;
     if p.pos < p.s.len() {
-        return perr(format!("Unexpected text at position {}: '{}'", p.pos, p.snippet()));
+        return perr(format!(
+            "Unexpected text at position {}: '{}'",
+            p.pos,
+            p.snippet()
+        ));
     }
     Ok(e)
 }
 
 /// Parse an expression that ends at an unmatched '}' (for AVTs); returns expression and end position.
-pub fn parse_xpath_until_brace(s: &str, start: usize, sc: &StaticContext, scope: &mut VarScope) -> XResult<(Expr, usize)> {
-    let mut p = Parser { s, pos: start, sc, scope, depth: 0 };
+pub fn parse_xpath_until_brace(
+    s: &str,
+    start: usize,
+    sc: &StaticContext,
+    scope: &mut VarScope,
+) -> XResult<(Expr, usize)> {
+    let mut p = Parser {
+        s,
+        pos: start,
+        sc,
+        scope,
+        depth: 0,
+    };
     p.ws()?;
     if p.peek() == Some('}') {
         return Ok((Expr::Empty, p.pos));
@@ -186,18 +232,33 @@ pub fn parse_xpath_until_brace(s: &str, start: usize, sc: &StaticContext, scope:
 
 pub fn parse_sequence_type(s: &str, sc: &StaticContext) -> XResult<SeqType> {
     let mut scope = VarScope::new();
-    let mut p = Parser { s, pos: 0, sc, scope: &mut scope, depth: 0 };
+    let mut p = Parser {
+        s,
+        pos: 0,
+        sc,
+        scope: &mut scope,
+        depth: 0,
+    };
     let t = p.sequence_type()?;
     p.ws()?;
     if p.pos < p.s.len() {
-        return perr(format!("Unexpected text in sequence type: '{}'", p.snippet()));
+        return perr(format!(
+            "Unexpected text in sequence type: '{}'",
+            p.snippet()
+        ));
     }
     Ok(t)
 }
 
 pub fn parse_item_type(s: &str, sc: &StaticContext) -> XResult<ItemType> {
     let mut scope = VarScope::new();
-    let mut p = Parser { s, pos: 0, sc, scope: &mut scope, depth: 0 };
+    let mut p = Parser {
+        s,
+        pos: 0,
+        sc,
+        scope: &mut scope,
+        depth: 0,
+    };
     let t = p.item_type()?;
     p.ws()?;
     if p.pos < p.s.len() {
@@ -210,14 +271,18 @@ pub fn parse_item_type(s: &str, sc: &StaticContext) -> XResult<ItemType> {
 pub fn resolve_qname(lex: &str, sc: &StaticContext, use_default_elem: bool) -> XResult<QName> {
     let lex = lex.trim();
     if let Some(rest) = lex.strip_prefix("Q{") {
-        let e = rest.find('}').ok_or_else(|| XError::new("XPST0003", "bad EQName"))?;
+        let e = rest
+            .find('}')
+            .ok_or_else(|| XError::new("XPST0003", "bad EQName"))?;
         return Ok(QName::new(None, Some(&rest[..e]), &rest[e + 1..]));
     }
     match lex.find(':') {
         Some(i) => {
             let p = &lex[..i];
             let l = &lex[i + 1..];
-            let u = sc.namespaces.get(p).ok_or_else(|| XError::new("XPST0081", format!("Undeclared namespace prefix '{}'", p)))?;
+            let u = sc.namespaces.get(p).ok_or_else(|| {
+                XError::new("XPST0081", format!("Undeclared namespace prefix '{}'", p))
+            })?;
             Ok(QName::new(Some(p), Some(u), l))
         }
         None => {
@@ -298,7 +363,12 @@ impl<'a> Parser<'a> {
         if self.sym(t)? {
             Ok(())
         } else {
-            perr(format!("Expected '{}' at position {} near '{}'", t, self.pos, self.snippet()))
+            perr(format!(
+                "Expected '{}' at position {} near '{}'",
+                t,
+                self.pos,
+                self.snippet()
+            ))
         }
     }
     /// check keyword (whole NCName) without consuming
@@ -308,7 +378,15 @@ impl<'a> Parser<'a> {
         if r.starts_with(kw) {
             let after = r[kw.len()..].chars().next();
             if let Some(c) = after {
-                if is_ncname_char(c) || c == ':' && !r[kw.len()..].starts_with("::") && r[kw.len() + 1..].chars().next().map(is_ncname_start).unwrap_or(false) {
+                if is_ncname_char(c)
+                    || c == ':'
+                        && !r[kw.len()..].starts_with("::")
+                        && r[kw.len() + 1..]
+                            .chars()
+                            .next()
+                            .map(is_ncname_start)
+                            .unwrap_or(false)
+                {
                     return Ok(false);
                 }
             }
@@ -354,7 +432,9 @@ impl<'a> Parser<'a> {
         self.ws()?;
         let r = self.rest();
         if r.starts_with("Q{") {
-            let e = r.find('}').ok_or_else(|| XError::new("XPST0003", "Unterminated EQName"))?;
+            let e = r
+                .find('}')
+                .ok_or_else(|| XError::new("XPST0003", "Unterminated EQName"))?;
             let uri = r[2..e].to_string();
             if uri.contains('{') {
                 return perr("Invalid character in EQName");
@@ -364,7 +444,9 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 return Ok(Some(LexName::UriWild(collapse_ws(&uri))));
             }
-            let l = self.ncname().ok_or_else(|| XError::new("XPST0003", "Expected local name in EQName"))?;
+            let l = self
+                .ncname()
+                .ok_or_else(|| XError::new("XPST0003", "Expected local name in EQName"))?;
             return Ok(Some(LexName::Uri(collapse_ws(&uri), l)));
         }
         let save = self.pos;
@@ -393,7 +475,9 @@ impl<'a> Parser<'a> {
         match n {
             LexName::Local(l) => Ok(QName::new(None, default_ns, l)),
             LexName::Pfx(p, l) => {
-                let u = self.sc.namespaces.get(p).ok_or_else(|| XError::new("XPST0081", format!("Undeclared namespace prefix '{}'", p)))?;
+                let u = self.sc.namespaces.get(p).ok_or_else(|| {
+                    XError::new("XPST0081", format!("Undeclared namespace prefix '{}'", p))
+                })?;
                 Ok(QName::new(Some(p), Some(u), l))
             }
             LexName::Uri(u, l) => Ok(QName::new(None, Some(u), l)),
@@ -457,7 +541,9 @@ impl<'a> Parser<'a> {
     }
     fn var_name(&mut self) -> XResult<QName> {
         self.expect("$")?;
-        let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected variable name"))?;
+        let n = self
+            .lex_qname()?
+            .ok_or_else(|| XError::new("XPST0003", "Expected variable name"))?;
         self.resolve_lex(&n, None)
     }
     fn expr_single(&mut self) -> XResult<Expr> {
@@ -749,7 +835,12 @@ impl<'a> Parser<'a> {
     }
     fn ns_snapshot(&self, t: AT) -> Option<Rc<Vec<(String, String)>>> {
         if t == AT::QName || t == AT::Notation {
-            let mut v: Vec<(String, String)> = self.sc.namespaces.iter().map(|(a, b)| (a.clone(), b.clone())).collect();
+            let mut v: Vec<(String, String)> = self
+                .sc
+                .namespaces
+                .iter()
+                .map(|(a, b)| (a.clone(), b.clone()))
+                .collect();
             if let Some(d) = &self.sc.default_elem_ns {
                 v.push((String::new(), d.clone()));
             }
@@ -759,7 +850,9 @@ impl<'a> Parser<'a> {
         }
     }
     fn single_type(&mut self) -> XResult<(AT, bool)> {
-        let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected type name"))?;
+        let n = self
+            .lex_qname()?
+            .ok_or_else(|| XError::new("XPST0003", "Expected type name"))?;
         let q = self.resolve_lex(&n, None)?;
         let t = self.atomic_type_name(&q, true)?;
         let opt = self.sym("?")?;
@@ -769,18 +862,30 @@ impl<'a> Parser<'a> {
         if q.ns_str() == XS {
             if let Some(t) = AT::from_local(&q.local) {
                 if for_cast && matches!(t, AT::AnyAtomic | AT::Notation | AT::AnySimpleType) {
-                    return Err(XError::new("XPST0080", format!("Cannot cast to abstract type {}", q.lexical())));
+                    return Err(XError::new(
+                        "XPST0080",
+                        format!("Cannot cast to abstract type {}", q.lexical()),
+                    ));
                 }
                 if !for_cast && !t.is_atomic() && t != AT::Numeric {
-                    return Err(XError::new("XPST0051", format!("{} is not an atomic type", q.lexical())));
+                    return Err(XError::new(
+                        "XPST0051",
+                        format!("{} is not an atomic type", q.lexical()),
+                    ));
                 }
                 if for_cast && matches!(t, AT::AnyType | AT::Untyped_) {
-                    return Err(XError::new("XQST0052", format!("{} is not a simple type", q.lexical())));
+                    return Err(XError::new(
+                        "XQST0052",
+                        format!("{} is not a simple type", q.lexical()),
+                    ));
                 }
                 return Ok(t);
             }
         }
-        Err(XError::new(if for_cast { "XQST0052" } else { "XPST0051" }, format!("Unknown atomic type {}", q.eqname())))
+        Err(XError::new(
+            if for_cast { "XQST0052" } else { "XPST0051" },
+            format!("Unknown atomic type {}", q.eqname()),
+        ))
     }
     fn arrow(&mut self) -> XResult<Expr> {
         let mut l = self.unary()?;
@@ -804,7 +909,9 @@ impl<'a> Parser<'a> {
                 all.extend(args);
                 l = Expr::DynCall(Box::new(f), all);
             } else {
-                let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected function name after =>"))?;
+                let n = self
+                    .lex_qname()?
+                    .ok_or_else(|| XError::new("XPST0003", "Expected function name after =>"))?;
                 let args = self.arg_list()?;
                 let mut all = vec![Some(l)];
                 all.extend(args);
@@ -857,7 +964,17 @@ impl<'a> Parser<'a> {
         match self.peek() {
             None => Ok(false),
             Some(c) => {
-                if is_ncname_start(c) || c == '*' || c == '@' || c == '.' || c == '$' || c == '(' || c == '"' || c == '\'' || c.is_ascii_digit() || c == '?' && false {
+                if is_ncname_start(c)
+                    || c == '*'
+                    || c == '@'
+                    || c == '.'
+                    || c == '$'
+                    || c == '('
+                    || c == '"'
+                    || c == '\''
+                    || c.is_ascii_digit()
+                    || c == '?' && false
+                {
                     // exclude operator keywords which would follow a lone '/'
                     if is_ncname_start(c) {
                         let save = self.pos;
@@ -865,10 +982,45 @@ impl<'a> Parser<'a> {
                         self.ws()?;
                         let nxt = self.peek();
                         self.pos = save;
-                        let is_op = matches!(n.as_str(), "div" | "mod" | "idiv" | "and" | "or" | "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "is" | "union" | "intersect" | "except" | "instance" | "treat" | "castable" | "cast" | "to" | "return" | "satisfies" | "else" | "then" | "in");
+                        let is_op = matches!(
+                            n.as_str(),
+                            "div"
+                                | "mod"
+                                | "idiv"
+                                | "and"
+                                | "or"
+                                | "eq"
+                                | "ne"
+                                | "lt"
+                                | "le"
+                                | "gt"
+                                | "ge"
+                                | "is"
+                                | "union"
+                                | "intersect"
+                                | "except"
+                                | "instance"
+                                | "treat"
+                                | "castable"
+                                | "cast"
+                                | "to"
+                                | "return"
+                                | "satisfies"
+                                | "else"
+                                | "then"
+                                | "in"
+                        );
                         if is_op {
                             // ambiguous: treat as name test only if followed by something that can't follow an operator
-                            return Ok(matches!(nxt, None | Some(')') | Some(']') | Some(',') | Some('/') | Some('[') | Some('}')));
+                            return Ok(matches!(
+                                nxt,
+                                None | Some(')')
+                                    | Some(']')
+                                    | Some(',')
+                                    | Some('/')
+                                    | Some('[')
+                                    | Some('}')
+                            ));
                         }
                     }
                     if c == '*' {
@@ -889,7 +1041,11 @@ impl<'a> Parser<'a> {
         if self.rest().starts_with("//") {
             self.pos += 2;
             let rel = self.relative_path()?;
-            let dos = Expr::Step(Axis::DescendantOrSelf, NodeTest::Kind(KindTest::AnyKind), vec![]);
+            let dos = Expr::Step(
+                Axis::DescendantOrSelf,
+                NodeTest::Kind(KindTest::AnyKind),
+                vec![],
+            );
             return Ok(optimize_dslash(Expr::Root, dos, rel));
         }
         if self.rest().starts_with('/') {
@@ -909,7 +1065,11 @@ impl<'a> Parser<'a> {
             if self.rest().starts_with("//") {
                 self.pos += 2;
                 let r = self.step()?;
-                let dos = Expr::Step(Axis::DescendantOrSelf, NodeTest::Kind(KindTest::AnyKind), vec![]);
+                let dos = Expr::Step(
+                    Axis::DescendantOrSelf,
+                    NodeTest::Kind(KindTest::AnyKind),
+                    vec![],
+                );
                 l = optimize_dslash(l, dos, r);
             } else if self.rest().starts_with('/') {
                 self.pos += 1;
@@ -935,7 +1095,11 @@ impl<'a> Parser<'a> {
         if r.starts_with("..") {
             self.pos += 2;
             let preds = self.predicates()?;
-            return Ok(Expr::Step(Axis::Parent, NodeTest::Kind(KindTest::AnyKind), preds));
+            return Ok(Expr::Step(
+                Axis::Parent,
+                NodeTest::Kind(KindTest::AnyKind),
+                preds,
+            ));
         }
         if r.starts_with('@') {
             self.pos += 1;
@@ -956,7 +1120,8 @@ impl<'a> Parser<'a> {
         // name test / kind test on child axis
         let t = self.node_test(Axis::Child)?;
         let axis = match &t {
-            NodeTest::Kind(KindTest::Attribute(..)) | NodeTest::Kind(KindTest::SchemaAttribute(_)) => Axis::Attribute,
+            NodeTest::Kind(KindTest::Attribute(..))
+            | NodeTest::Kind(KindTest::SchemaAttribute(_)) => Axis::Attribute,
             NodeTest::Kind(KindTest::Namespace) => Axis::Namespace,
             _ => Axis::Child,
         };
@@ -986,7 +1151,14 @@ impl<'a> Parser<'a> {
             Some(c) => c,
             None => return perr("Unexpected end of expression"),
         };
-        if c == '$' || c == '(' || c == '"' || c == '\'' || c.is_ascii_digit() || c == '?' || c == '[' {
+        if c == '$'
+            || c == '('
+            || c == '"'
+            || c == '\''
+            || c.is_ascii_digit()
+            || c == '?'
+            || c == '['
+        {
             return Ok(true);
         }
         if c == '.' {
@@ -1013,7 +1185,9 @@ impl<'a> Parser<'a> {
                     Some('(') => {
                         // function call unless a kind test
                         match &local_kw {
-                            Some(l) if RESERVED_FN.contains(&l.as_str()) => l == "function" || l == "map" && false || l == "array" && false,
+                            Some(l) if RESERVED_FN.contains(&l.as_str()) => {
+                                l == "function" || l == "map" && false || l == "array" && false
+                            }
                             _ => true,
                         }
                     }
@@ -1030,7 +1204,8 @@ impl<'a> Parser<'a> {
         self.ws()?;
         if self.rest().starts_with('*') {
             self.pos += 1;
-            if self.rest().starts_with(':') && self.peek_at(1).map(is_ncname_start).unwrap_or(false) {
+            if self.rest().starts_with(':') && self.peek_at(1).map(is_ncname_start).unwrap_or(false)
+            {
                 self.pos += 1;
                 let l = self.ncname().unwrap();
                 return Ok(NodeTest::Name(NameTest::AnyNs(Rc::from(l))));
@@ -1038,7 +1213,16 @@ impl<'a> Parser<'a> {
             return Ok(NodeTest::Name(NameTest::Any));
         }
         let save = self.pos;
-        let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", format!("Expected node test at position {} near '{}'", self.pos, self.snippet())))?;
+        let n = self.lex_qname()?.ok_or_else(|| {
+            XError::new(
+                "XPST0003",
+                format!(
+                    "Expected node test at position {} near '{}'",
+                    self.pos,
+                    self.snippet()
+                ),
+            )
+        })?;
         // kind test?
         if let LexName::Local(l) = &n {
             self.ws()?;
@@ -1047,17 +1231,33 @@ impl<'a> Parser<'a> {
                     return Ok(NodeTest::Kind(k));
                 }
                 self.pos = save;
-                return perr(format!("Unexpected function call or unknown kind test '{}'", l));
+                return perr(format!(
+                    "Unexpected function call or unknown kind test '{}'",
+                    l
+                ));
             }
         }
         match n {
             LexName::PfxWild(p) => {
-                let u = self.sc.namespaces.get(&p).ok_or_else(|| XError::new("XPST0081", format!("Undeclared prefix '{}'", p)))?;
-                Ok(NodeTest::Name(NameTest::AnyLocal(Some(Rc::from(u.as_str())))))
+                let u =
+                    self.sc.namespaces.get(&p).ok_or_else(|| {
+                        XError::new("XPST0081", format!("Undeclared prefix '{}'", p))
+                    })?;
+                Ok(NodeTest::Name(NameTest::AnyLocal(Some(Rc::from(
+                    u.as_str(),
+                )))))
             }
-            LexName::UriWild(u) => Ok(NodeTest::Name(NameTest::AnyLocal(if u.is_empty() { None } else { Some(Rc::from(u.as_str())) }))),
+            LexName::UriWild(u) => Ok(NodeTest::Name(NameTest::AnyLocal(if u.is_empty() {
+                None
+            } else {
+                Some(Rc::from(u.as_str()))
+            }))),
             other => {
-                let default = if axis == Axis::Attribute || axis == Axis::Namespace { None } else { self.sc.default_elem_ns.as_deref() };
+                let default = if axis == Axis::Attribute || axis == Axis::Namespace {
+                    None
+                } else {
+                    self.sc.default_elem_ns.as_deref()
+                };
                 let q = self.resolve_lex(&other, default)?;
                 Ok(NodeTest::Name(NameTest::Name(q)))
             }
@@ -1099,7 +1299,11 @@ impl<'a> Parser<'a> {
                     }
                     Some(Rc::from(s.as_str()))
                 } else {
-                    Some(Rc::from(self.ncname().ok_or_else(|| XError::new("XPST0003", "Expected PI name"))?.as_str()))
+                    Some(Rc::from(
+                        self.ncname()
+                            .ok_or_else(|| XError::new("XPST0003", "Expected PI name"))?
+                            .as_str(),
+                    ))
                 };
                 self.expect(")")?;
                 KindTest::PI(name)
@@ -1110,9 +1314,13 @@ impl<'a> Parser<'a> {
                 let inner = if self.peek() == Some(')') {
                     None
                 } else {
-                    let n = self.ncname().ok_or_else(|| XError::new("XPST0003", "Expected element test in document-node()"))?;
+                    let n = self.ncname().ok_or_else(|| {
+                        XError::new("XPST0003", "Expected element test in document-node()")
+                    })?;
                     match self.kind_test_after_name(&n)? {
-                        Some(k @ KindTest::Element(..)) | Some(k @ KindTest::SchemaElement(_)) => Some(Box::new(k)),
+                        Some(k @ KindTest::Element(..)) | Some(k @ KindTest::SchemaElement(_)) => {
+                            Some(Box::new(k))
+                        }
                         _ => return perr("Invalid document-node() test"),
                     }
                 };
@@ -1129,15 +1337,29 @@ impl<'a> Parser<'a> {
                     if self.sym("*")? {
                         name = Some(NameTest::Any);
                     } else {
-                        let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected name"))?;
-                        let q = self.resolve_lex(&n, if l == "element" { self.sc.default_elem_ns.as_deref() } else { None })?;
+                        let n = self
+                            .lex_qname()?
+                            .ok_or_else(|| XError::new("XPST0003", "Expected name"))?;
+                        let q = self.resolve_lex(
+                            &n,
+                            if l == "element" {
+                                self.sc.default_elem_ns.as_deref()
+                            } else {
+                                None
+                            },
+                        )?;
                         name = Some(NameTest::Name(q));
                     }
                     if self.sym(",")? {
-                        let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected type name"))?;
+                        let n = self
+                            .lex_qname()?
+                            .ok_or_else(|| XError::new("XPST0003", "Expected type name"))?;
                         let q = self.resolve_lex(&n, None)?;
                         if q.ns_str() != XS || AT::from_local(&q.local).is_none() {
-                            return Err(XError::new("XPST0008", format!("Unknown type {}", q.lexical())));
+                            return Err(XError::new(
+                                "XPST0008",
+                                format!("Unknown type {}", q.lexical()),
+                            ));
                         }
                         ty = Some(q);
                         if l == "element" && self.sym("?")? {
@@ -1154,10 +1376,22 @@ impl<'a> Parser<'a> {
             }
             "schema-element" | "schema-attribute" => {
                 self.expect("(")?;
-                let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected name"))?;
-                let q = self.resolve_lex(&n, if l == "schema-element" { self.sc.default_elem_ns.as_deref() } else { None })?;
+                let n = self
+                    .lex_qname()?
+                    .ok_or_else(|| XError::new("XPST0003", "Expected name"))?;
+                let q = self.resolve_lex(
+                    &n,
+                    if l == "schema-element" {
+                        self.sc.default_elem_ns.as_deref()
+                    } else {
+                        None
+                    },
+                )?;
                 self.expect(")")?;
-                return Err(XError::new("XPST0008", format!("No schema declaration for {}", q.lexical())));
+                return Err(XError::new(
+                    "XPST0008",
+                    format!("No schema declaration for {}", q.lexical()),
+                ));
             }
             _ => return Ok(None),
         };
@@ -1211,7 +1445,9 @@ impl<'a> Parser<'a> {
                 while self.peek().map(|c| c.is_ascii_digit()).unwrap_or(false) {
                     self.pos += 1;
                 }
-                let v: i128 = self.s[start..self.pos].parse().map_err(|_| XError::new("XPST0003", "bad integer"))?;
+                let v: i128 = self.s[start..self.pos]
+                    .parse()
+                    .map_err(|_| XError::new("XPST0003", "bad integer"))?;
                 Ok(KeySpec::Int(v))
             }
             Some(c) if is_ncname_start(c) => {
@@ -1264,16 +1500,23 @@ impl<'a> Parser<'a> {
         if let Some(g) = self.sc.globals.get(&name) {
             return Ok(Expr::Global(*g));
         }
-        Err(XError::new("XPST0008", format!("Variable ${} has not been declared", name.lexical())))
+        Err(XError::new(
+            "XPST0008",
+            format!("Variable ${} has not been declared", name.lexical()),
+        ))
     }
     fn string_literal(&mut self) -> XResult<String> {
         self.ws()?;
-        let q = self.peek().ok_or_else(|| XError::new("XPST0003", "Expected string literal"))?;
+        let q = self
+            .peek()
+            .ok_or_else(|| XError::new("XPST0003", "Expected string literal"))?;
         self.pos += 1;
         let mut out = String::new();
         loop {
             let r = self.rest();
-            let i = r.find(q).ok_or_else(|| XError::new("XPST0003", "Unterminated string literal"))?;
+            let i = r
+                .find(q)
+                .ok_or_else(|| XError::new("XPST0003", "Unterminated string literal"))?;
             out.push_str(&r[..i]);
             self.pos += i + 1;
             if self.peek() == Some(q) {
@@ -1324,27 +1567,41 @@ impl<'a> Parser<'a> {
         // a name char directly following a numeric literal is an error
         if let Some(c) = self.peek() {
             if is_ncname_start(c) || c == '.' && !is_dec {
-                return perr(format!("Unexpected character after numeric literal: '{}'", self.snippet()));
+                return perr(format!(
+                    "Unexpected character after numeric literal: '{}'",
+                    self.snippet()
+                ));
             }
         }
         if is_dbl {
-            let v: f64 = text.parse().map_err(|_| XError::new("XPST0003", "bad double"))?;
+            let v: f64 = text
+                .parse()
+                .map_err(|_| XError::new("XPST0003", "bad double"))?;
             return Ok(Expr::Literal(Item::Atomic(Atomic::Double(v))));
         }
         if is_dec {
-            let d = Decimal::parse(text).ok_or_else(|| XError::new("FOAR0002", "Decimal literal out of range"))?;
+            let d = Decimal::parse(text)
+                .ok_or_else(|| XError::new("FOAR0002", "Decimal literal out of range"))?;
             return Ok(Expr::Literal(Item::Atomic(Atomic::Decimal(d))));
         }
         let digits = text.trim_start_matches('0');
         if digits.len() > 38 {
             return Err(XError::new("FOAR0002", "Integer literal out of range"));
         }
-        let v: i128 = if digits.is_empty() { 0 } else { digits.parse().map_err(|_| XError::new("FOAR0002", "Integer literal out of range"))? };
+        let v: i128 = if digits.is_empty() {
+            0
+        } else {
+            digits
+                .parse()
+                .map_err(|_| XError::new("FOAR0002", "Integer literal out of range"))?
+        };
         Ok(Expr::Literal(Item::int(v)))
     }
     fn primary(&mut self) -> XResult<Expr> {
         self.ws()?;
-        let c = self.peek().ok_or_else(|| XError::new("XPST0003", "Unexpected end of expression"))?;
+        let c = self
+            .peek()
+            .ok_or_else(|| XError::new("XPST0003", "Unexpected end of expression"))?;
         match c {
             '$' => self.var_ref(),
             '"' | '\'' => {
@@ -1394,7 +1651,9 @@ impl<'a> Parser<'a> {
             }
             '%' => perr("Annotations are not allowed in XPath"),
             _ => {
-                let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", format!("Unexpected '{}'", self.snippet())))?;
+                let n = self.lex_qname()?.ok_or_else(|| {
+                    XError::new("XPST0003", format!("Unexpected '{}'", self.snippet()))
+                })?;
                 self.ws()?;
                 if let LexName::Local(l) = &n {
                     if self.peek() == Some('{') {
@@ -1421,7 +1680,9 @@ impl<'a> Parser<'a> {
                     while self.peek().map(|c| c.is_ascii_digit()).unwrap_or(false) {
                         self.pos += 1;
                     }
-                    let arity: usize = self.s[start..self.pos].parse().map_err(|_| XError::new("XPST0003", "Expected arity after #"))?;
+                    let arity: usize = self.s[start..self.pos]
+                        .parse()
+                        .map_err(|_| XError::new("XPST0003", "Expected arity after #"))?;
                     return self.named_fn_ref(&n, arity);
                 }
                 let args = self.arg_list()?;
@@ -1453,7 +1714,11 @@ impl<'a> Parser<'a> {
         if !self.sym(")")? {
             loop {
                 let name = self.var_name()?;
-                let t = if self.kw("as")? { self.sequence_type()? } else { SeqType::any() };
+                let t = if self.kw("as")? {
+                    self.sequence_type()?
+                } else {
+                    SeqType::any()
+                };
                 if params.iter().any(|(n, _)| *n == name) {
                     return Err(XError::new("XQST0039", "Duplicate parameter name"));
                 }
@@ -1464,7 +1729,11 @@ impl<'a> Parser<'a> {
                 self.expect(",")?;
             }
         }
-        let ret = if self.kw("as")? { self.sequence_type()? } else { SeqType::any() };
+        let ret = if self.kw("as")? {
+            self.sequence_type()?
+        } else {
+            SeqType::any()
+        };
         self.expect("{")?;
         self.scope.push_frame();
         let mut ps = vec![];
@@ -1492,7 +1761,15 @@ impl<'a> Parser<'a> {
             b
         };
         let frame = self.scope.pop_frame();
-        Ok(Expr::Inline(Rc::new(InlineFn { name: None, params: ps, ret, body, frame_size: frame.size, captures: frame.captures, param_names: names })))
+        Ok(Expr::Inline(Rc::new(InlineFn {
+            name: None,
+            params: ps,
+            ret,
+            body,
+            frame_size: frame.size,
+            captures: frame.captures,
+            param_names: names,
+        })))
     }
     fn fn_qname(&self, n: &LexName) -> XResult<QName> {
         match n {
@@ -1516,21 +1793,34 @@ impl<'a> Parser<'a> {
         let q = self.fn_qname(n)?;
         if q.ns_str() == XS {
             if let Some(t) = AT::from_local(&q.local) {
-                if arity == 1 && t.is_atomic() && !t.is_abstract() || arity == 1 && t == AT::Numeric {
-                    return Ok(Expr::FnRef(FnTarget::Builtin(super::func::constructor_def(t)), 1));
+                if arity == 1 && t.is_atomic() && !t.is_abstract() || arity == 1 && t == AT::Numeric
+                {
+                    return Ok(Expr::FnRef(
+                        FnTarget::Builtin(super::func::constructor_def(t)),
+                        1,
+                    ));
                 }
             }
-            return Err(XError::new("XPST0017", format!("Unknown function {}#{}", q.lexical(), arity)));
+            return Err(XError::new(
+                "XPST0017",
+                format!("Unknown function {}#{}", q.lexical(), arity),
+            ));
         }
         match self.lookup_fn(&q, arity)? {
             Some(t) => Ok(Expr::FnRef(t, arity)),
-            None => Err(XError::new("XPST0017", format!("Unknown function {}#{}", q.lexical(), arity))),
+            None => Err(XError::new(
+                "XPST0017",
+                format!("Unknown function {}#{}", q.lexical(), arity),
+            )),
         }
     }
     fn make_call(&mut self, n: &LexName, args: Vec<Option<Expr>>) -> XResult<Expr> {
         if let LexName::Local(l) = n {
             if RESERVED_FN.contains(&l.as_str()) {
-                return perr(format!("'{}' is a reserved name and cannot be used as a function name", l));
+                return perr(format!(
+                    "'{}' is a reserved name and cannot be used as a function name",
+                    l
+                ));
             }
         }
         let q = self.fn_qname(n)?;
@@ -1540,23 +1830,43 @@ impl<'a> Parser<'a> {
         if q.ns_str() == XS {
             match AT::from_local(&q.local) {
                 Some(t) if arity == 1 => {
-                    if t == AT::Notation || t == AT::AnyAtomic || t == AT::AnySimpleType || t == AT::AnyType || t == AT::Untyped_ || t == AT::Error && false {
-                        return Err(XError::new("XPST0017", format!("No constructor function for {}", q.lexical())));
+                    if t == AT::Notation
+                        || t == AT::AnyAtomic
+                        || t == AT::AnySimpleType
+                        || t == AT::AnyType
+                        || t == AT::Untyped_
+                        || t == AT::Error && false
+                    {
+                        return Err(XError::new(
+                            "XPST0017",
+                            format!("No constructor function for {}", q.lexical()),
+                        ));
                     }
                     if partial {
-                        return Ok(Expr::Partial(FnTarget::Builtin(super::func::constructor_def(t)), args));
+                        return Ok(Expr::Partial(
+                            FnTarget::Builtin(super::func::constructor_def(t)),
+                            args,
+                        ));
                     }
                     let a = args.into_iter().next().unwrap().unwrap();
                     let ns = self.ns_snapshot(t);
                     return Ok(Expr::Cast(Box::new(a), t, true, ns));
                 }
-                _ => return Err(XError::new("XPST0017", format!("Unknown function {}#{}", q.lexical(), arity))),
+                _ => {
+                    return Err(XError::new(
+                        "XPST0017",
+                        format!("Unknown function {}#{}", q.lexical(), arity),
+                    ))
+                }
             }
         }
         let target = match self.lookup_fn(&q, arity)? {
             Some(t) => t,
             None => {
-                return Err(XError::new("XPST0017", format!("Unknown function {}#{}", q.lexical(), arity)));
+                return Err(XError::new(
+                    "XPST0017",
+                    format!("Unknown function {}#{}", q.lexical(), arity),
+                ));
             }
         };
         if partial {
@@ -1569,10 +1879,27 @@ impl<'a> Parser<'a> {
             }
             if b.name.ns_str() == FN_NS {
                 if let Some(base) = &self.sc.base_uri {
-                    let base_sensitive = matches!(&*b.name.local, "static-base-uri" | "doc" | "doc-available" | "unparsed-text" | "unparsed-text-lines" | "unparsed-text-available" | "json-doc" | "collection" | "uri-collection" | "document" | "parse-xml" | "parse-xml-fragment" | "transform")
-                        || (&*b.name.local == "resolve-uri" && args.len() == 1);
+                    let base_sensitive = matches!(
+                        &*b.name.local,
+                        "static-base-uri"
+                            | "doc"
+                            | "doc-available"
+                            | "unparsed-text"
+                            | "unparsed-text-lines"
+                            | "unparsed-text-available"
+                            | "json-doc"
+                            | "collection"
+                            | "uri-collection"
+                            | "document"
+                            | "parse-xml"
+                            | "parse-xml-fragment"
+                            | "transform"
+                    ) || (&*b.name.local == "resolve-uri" && args.len() == 1);
                     if base_sensitive {
-                        return Ok(Expr::WithBase(Rc::from(base.as_str()), Box::new(Expr::Call(target, args))));
+                        return Ok(Expr::WithBase(
+                            Rc::from(base.as_str()),
+                            Box::new(Expr::Call(target, args)),
+                        ));
                     }
                 }
             }
@@ -1618,7 +1945,12 @@ impl<'a> Parser<'a> {
             return Ok(t);
         }
         let save = self.pos;
-        let n = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", format!("Expected item type near '{}'", self.snippet())))?;
+        let n = self.lex_qname()?.ok_or_else(|| {
+            XError::new(
+                "XPST0003",
+                format!("Expected item type near '{}'", self.snippet()),
+            )
+        })?;
         self.ws()?;
         if let LexName::Local(l) = &n {
             if self.peek() == Some('(') {
@@ -1654,7 +1986,9 @@ impl<'a> Parser<'a> {
                             self.expect(")")?;
                             return Ok(ItemType::AnyMap);
                         }
-                        let kn = self.lex_qname()?.ok_or_else(|| XError::new("XPST0003", "Expected key type"))?;
+                        let kn = self
+                            .lex_qname()?
+                            .ok_or_else(|| XError::new("XPST0003", "Expected key type"))?;
                         let kq = self.resolve_lex(&kn, None)?;
                         let kt = self.atomic_type_name(&kq, false)?;
                         self.expect(",")?;
@@ -1686,8 +2020,19 @@ impl<'a> Parser<'a> {
         let q = self.resolve_lex(&n, None)?;
         if q.ns_str() == XS {
             if let Some(t) = AT::from_local(&q.local) {
-                if matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES | AT::AnySimpleType | AT::AnyType | AT::Untyped_) {
-                    return Err(XError::new("XPST0051", format!("{} is not an atomic type", q.lexical())));
+                if matches!(
+                    t,
+                    AT::NMTOKENS
+                        | AT::IDREFS
+                        | AT::ENTITIES
+                        | AT::AnySimpleType
+                        | AT::AnyType
+                        | AT::Untyped_
+                ) {
+                    return Err(XError::new(
+                        "XPST0051",
+                        format!("{} is not an atomic type", q.lexical()),
+                    ));
                 }
                 if t == AT::Error {
                     return Ok(ItemType::Choice(vec![]));
@@ -1695,7 +2040,10 @@ impl<'a> Parser<'a> {
                 return Ok(ItemType::Atomic(t));
             }
         }
-        Err(XError::new("XPST0051", format!("Unknown atomic type {}", q.lexical())))
+        Err(XError::new(
+            "XPST0051",
+            format!("Unknown atomic type {}", q.lexical()),
+        ))
     }
 }
 
@@ -1716,25 +2064,53 @@ fn collapse_ws(s: &str) -> String {
 fn optimize_dslash(l: Expr, dos: Expr, r: Expr) -> Expr {
     if let Expr::Step(Axis::Child, t, preds) = &r {
         if preds.is_empty() || preds.iter().all(is_non_positional) {
-            return Expr::Path(Box::new(l), Box::new(Expr::Step(Axis::Descendant, t.clone(), preds.clone())));
+            return Expr::Path(
+                Box::new(l),
+                Box::new(Expr::Step(Axis::Descendant, t.clone(), preds.clone())),
+            );
         }
     }
     if let Expr::Step(Axis::Attribute, _, preds) = &r {
         if preds.is_empty() {
-            return Expr::Path(Box::new(Expr::Path(Box::new(l), Box::new(Expr::Step(Axis::DescendantOrSelf, NodeTest::Kind(KindTest::AnyKind), vec![])))), Box::new(r));
+            return Expr::Path(
+                Box::new(Expr::Path(
+                    Box::new(l),
+                    Box::new(Expr::Step(
+                        Axis::DescendantOrSelf,
+                        NodeTest::Kind(KindTest::AnyKind),
+                        vec![],
+                    )),
+                )),
+                Box::new(r),
+            );
         }
     }
-    Expr::Path(Box::new(Expr::Path(Box::new(l), Box::new(dos))), Box::new(r))
+    Expr::Path(
+        Box::new(Expr::Path(Box::new(l), Box::new(dos))),
+        Box::new(r),
+    )
 }
 
 /// A predicate that is certainly boolean-valued and does not depend on position/last.
 pub fn is_non_positional(e: &Expr) -> bool {
     match e {
-        Expr::GeneralComp(_, a, b) | Expr::ValueComp(_, a, b) => !uses_position(a) && !uses_position(b),
+        Expr::GeneralComp(_, a, b) | Expr::ValueComp(_, a, b) => {
+            !uses_position(a) && !uses_position(b)
+        }
         Expr::And(a, b) | Expr::Or(a, b) => !uses_position(a) && !uses_position(b),
         Expr::Step(..) | Expr::Path(..) => !uses_position(e),
         Expr::Call(FnTarget::Builtin(b), args) => {
-            matches!(&*b.name.local, "not" | "exists" | "empty" | "boolean" | "contains" | "starts-with" | "ends-with" | "matches") && args.iter().all(|a| !uses_position(a))
+            matches!(
+                &*b.name.local,
+                "not"
+                    | "exists"
+                    | "empty"
+                    | "boolean"
+                    | "contains"
+                    | "starts-with"
+                    | "ends-with"
+                    | "matches"
+            ) && args.iter().all(|a| !uses_position(a))
         }
         _ => false,
     }
@@ -1743,13 +2119,19 @@ pub fn is_non_positional(e: &Expr) -> bool {
 pub fn uses_position(e: &Expr) -> bool {
     match e {
         Expr::Call(FnTarget::Builtin(b), args) => {
-            matches!(&*b.name.local, "position" | "last") && b.name.ns_str() == FN_NS || args.iter().any(uses_position)
+            matches!(&*b.name.local, "position" | "last") && b.name.ns_str() == FN_NS
+                || args.iter().any(uses_position)
         }
         Expr::Call(_, args) => args.iter().any(uses_position),
         Expr::Step(_, _, _) => false,
         Expr::Path(a, _) => uses_position(a),
         Expr::Filter(a, _) => uses_position(a),
-        Expr::GeneralComp(_, a, b) | Expr::ValueComp(_, a, b) | Expr::And(a, b) | Expr::Or(a, b) | Expr::Arith(_, a, b) | Expr::Range(a, b) => uses_position(a) || uses_position(b),
+        Expr::GeneralComp(_, a, b)
+        | Expr::ValueComp(_, a, b)
+        | Expr::And(a, b)
+        | Expr::Or(a, b)
+        | Expr::Arith(_, a, b)
+        | Expr::Range(a, b) => uses_position(a) || uses_position(b),
         Expr::Literal(_) | Expr::Var(_) | Expr::Global(_) | Expr::ContextItem | Expr::Root => false,
         Expr::Concat(v) | Expr::Seq(v) => v.iter().any(uses_position),
         Expr::Neg(a) | Expr::Plus(a) => uses_position(a),

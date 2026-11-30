@@ -6,11 +6,16 @@ pub fn attr(n: &NodeRef, name: &str) -> Option<String> {
 }
 
 pub fn children(n: &NodeRef) -> Vec<NodeRef> {
-    n.children().filter(|c| c.kind() == NodeKind::Element).collect()
+    n.children()
+        .filter(|c| c.kind() == NodeKind::Element)
+        .collect()
 }
 
 pub fn doc_elem(d: &Rc<Document>) -> NodeRef {
-    d.root().children().find(|c| c.kind() == NodeKind::Element).unwrap()
+    d.root()
+        .children()
+        .find(|c| c.kind() == NodeKind::Element)
+        .unwrap()
 }
 
 thread_local! {

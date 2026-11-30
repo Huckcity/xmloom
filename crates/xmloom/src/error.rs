@@ -15,10 +15,20 @@ pub struct XError {
 
 impl XError {
     pub fn new(code: &str, msg: impl Into<String>) -> XError {
-        XError { code: QName::new(Some("err"), Some(ERR_NS), code), msg: msg.into(), value: None, location: None }
+        XError {
+            code: QName::new(Some("err"), Some(ERR_NS), code),
+            msg: msg.into(),
+            value: None,
+            location: None,
+        }
     }
     pub fn with_qname(code: QName, msg: impl Into<String>) -> XError {
-        XError { code, msg: msg.into(), value: None, location: None }
+        XError {
+            code,
+            msg: msg.into(),
+            value: None,
+            location: None,
+        }
     }
     pub fn code_str(&self) -> &str {
         &self.code.local

@@ -37,20 +37,36 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
         match &*c.local_name() {
             "source" => {
                 let role = attr(&c, "role").unwrap_or_default();
-                if attr(&c, "validation").as_deref() == Some("strict") || attr(&c, "validation").as_deref() == Some("lax") {
+                if attr(&c, "validation").as_deref() == Some("strict")
+                    || attr(&c, "validation").as_deref() == Some("lax")
+                {
                     env.schema = true;
                 }
                 if let Some(f) = attr(&c, "file") {
                     env.sources.push((role, dir.join(f), attr(&c, "uri")));
-                } else if let Some(content) = children(&c).into_iter().find(|x| &*x.local_name() == "content") {
+                } else if let Some(content) = children(&c)
+                    .into_iter()
+                    .find(|x| &*x.local_name() == "content")
+                {
                     env.content_sources.push((role, content.string_value()));
                 }
             }
-            "param" => env.params.push((attr(&c, "name").unwrap_or_default(), attr(&c, "select").unwrap_or_else(|| "()".into()), attr(&c, "declared").as_deref() == Some("true"))),
-            "namespace" => env.namespaces.push((attr(&c, "prefix").unwrap_or_default(), attr(&c, "uri").unwrap_or_default())),
+            "param" => env.params.push((
+                attr(&c, "name").unwrap_or_default(),
+                attr(&c, "select").unwrap_or_else(|| "()".into()),
+                attr(&c, "declared").as_deref() == Some("true"),
+            )),
+            "namespace" => env.namespaces.push((
+                attr(&c, "prefix").unwrap_or_default(),
+                attr(&c, "uri").unwrap_or_default(),
+            )),
             "decimal-format" => {
                 let name = attr(&c, "name");
-                let props = c.attributes().filter(|a| a.local_name().as_ref() != "name").map(|a| (a.local_name().to_string(), a.value().to_string())).collect();
+                let props = c
+                    .attributes()
+                    .filter(|a| a.local_name().as_ref() != "name")
+                    .map(|a| (a.local_name().to_string(), a.value().to_string()))
+                    .collect();
                 env.decimal_formats.push((name, props));
             }
             "collation" => {
@@ -66,7 +82,11 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
             }
             "collection" => {
                 let uri = attr(&c, "uri").unwrap_or_default();
-                let files = children(&c).into_iter().filter(|x| &*x.local_name() == "source").filter_map(|x| attr(&x, "file").map(|f| dir.join(f))).collect();
+                let files = children(&c)
+                    .into_iter()
+                    .filter(|x| &*x.local_name() == "source")
+                    .filter_map(|x| attr(&x, "file").map(|f| dir.join(f)))
+                    .collect();
                 env.collections.push((uri, files));
             }
             "context-item" => env.context_item = attr(&c, "select"),
@@ -90,7 +110,11 @@ impl ResourceResolver for Resolver {
     }
     fn resolve_text(&self, uri: &str) -> Option<XResult<String>> {
         let p = self.resources.get(uri)?;
-        Some(std::fs::read(p).map_err(|e| XError::new("FOUT1170", e.to_string())).and_then(|b| xmloom::xpath::lib_misc::decode_text(&b, None)))
+        Some(
+            std::fs::read(p)
+                .map_err(|e| XError::new("FOUT1170", e.to_string()))
+                .and_then(|b| xmloom::xpath::lib_misc::decode_text(&b, None)),
+        )
     }
     fn resolve_collection(&self, uri: Option<&str>) -> Option<XResult<Seq>> {
         let files = match uri {
@@ -109,10 +133,18 @@ impl ResourceResolver for Resolver {
 }
 
 pub fn load_file(p: &Path, uri: Option<&str>) -> XResult<Rc<Document>> {
-    let bytes = std::fs::read(p).map_err(|e| XError::new("FODC0002", format!("{}: {}", p.display(), e)))?;
+    let bytes =
+        std::fs::read(p).map_err(|e| XError::new("FODC0002", format!("{}: {}", p.display(), e)))?;
     let text = decode_bytes(&bytes).map_err(|e| XError::new("FODC0002", e))?;
-    let u = uri.map(|s| s.to_string()).unwrap_or_else(|| xmloom::uri::path_to_uri(p));
-    let opts = ParseOptions { base_uri: Some(u.clone()), load_external: true, namespaces: true, ..Default::default() };
+    let u = uri
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| xmloom::uri::path_to_uri(p));
+    let opts = ParseOptions {
+        base_uri: Some(u.clone()),
+        load_external: true,
+        namespaces: true,
+        ..Default::default()
+    };
     let d = parse_document(&text, &opts).map_err(|e| XError::new("FODC0002", e.to_string()))?;
     // document-uri should reflect the declared uri when given, else the file uri
     *d.uri.borrow_mut() = Some(Rc::from(u.as_str()));
@@ -145,8 +177,30 @@ fn dependency_skip(deps: &[NodeRef]) -> Option<String> {
                 continue;
             }
             "feature" => match v.as_str() {
-                "higherOrderFunctions" | "namespace-axis" | "fn-format-integer-CLDR" | "non_empty_sequence_collection" | "directory-as-collection-uri" | "collection-stability" | "serialization" | "simple-uca-fallback" => true,
-                "schemaImport" | "schemaValidation" | "staticTyping" | "xpath-1.0-compatibility" | "fn-transform-XSLT" | "fn-transform-XSLT30" | "fn-load-xquery-module" | "remote_http" | "infoset-dtd" | "advanced-uca-fallback" | "non_unicode_codepoint_collation" | "olson-timezone" | "typedData" | "moduleImport" | "schemaLocationHint" | "XQUpdate" => false,
+                "higherOrderFunctions"
+                | "namespace-axis"
+                | "fn-format-integer-CLDR"
+                | "non_empty_sequence_collection"
+                | "directory-as-collection-uri"
+                | "collection-stability"
+                | "serialization"
+                | "simple-uca-fallback" => true,
+                "schemaImport"
+                | "schemaValidation"
+                | "staticTyping"
+                | "xpath-1.0-compatibility"
+                | "fn-transform-XSLT"
+                | "fn-transform-XSLT30"
+                | "fn-load-xquery-module"
+                | "remote_http"
+                | "infoset-dtd"
+                | "advanced-uca-fallback"
+                | "non_unicode_codepoint_collation"
+                | "olson-timezone"
+                | "typedData"
+                | "moduleImport"
+                | "schemaLocationHint"
+                | "XQUpdate" => false,
                 _ => false,
             },
             "xsd-version" => v == "1.1",
@@ -174,7 +228,13 @@ pub struct TestResult {
     pub result_xml: Option<String>,
 }
 
-pub fn run_set(suite: &Path, set_file: &Path, global_envs: &HashMap<String, (Env, PathBuf)>, only: Option<&str>, emit: &mut dyn FnMut(&str, TestResult)) {
+pub fn run_set(
+    suite: &Path,
+    set_file: &Path,
+    global_envs: &HashMap<String, (Env, PathBuf)>,
+    only: Option<&str>,
+    emit: &mut dyn FnMut(&str, TestResult),
+) {
     let doc = match load_file(set_file, None) {
         Ok(d) => d,
         Err(e) => {
@@ -211,24 +271,52 @@ pub fn run_set(suite: &Path, set_file: &Path, global_envs: &HashMap<String, (Env
             }
         }
         let mut deps = set_deps.clone();
-        deps.extend(children(&tc).into_iter().filter(|c| &*c.local_name() == "dependency"));
+        deps.extend(
+            children(&tc)
+                .into_iter()
+                .filter(|c| &*c.local_name() == "dependency"),
+        );
         if let Some(reason) = dependency_skip(&deps) {
-            emit(&set_name, TestResult { name, status: "n/a", detail: reason, result_xml: None });
+            emit(
+                &set_name,
+                TestResult {
+                    name,
+                    status: "n/a",
+                    detail: reason,
+                    result_xml: None,
+                },
+            );
             continue;
         }
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(&tc, &dir, &local_envs, global_envs)));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_case(&tc, &dir, &local_envs, global_envs)
+        }));
         let res = match r {
             Ok(r) => r,
             Err(p) => {
-                let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                TestResult { name: name.clone(), status: "fail", detail: format!("PANIC: {}", msg), result_xml: None }
+                let msg = p
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                TestResult {
+                    name: name.clone(),
+                    status: "fail",
+                    detail: format!("PANIC: {}", msg),
+                    result_xml: None,
+                }
             }
         };
         emit(&set_name, TestResult { name, ..res });
     }
 }
 
-fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf)>, global_envs: &HashMap<String, (Env, PathBuf)>) -> TestResult {
+fn run_case(
+    tc: &NodeRef,
+    dir: &Path,
+    local_envs: &HashMap<String, (Env, PathBuf)>,
+    global_envs: &HashMap<String, (Env, PathBuf)>,
+) -> TestResult {
     let name = attr(tc, "name").unwrap_or_default();
     // environment
     let mut env = Env::default();
@@ -240,7 +328,12 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
                     env = e.clone();
                     env_dir = d.clone();
                 } else {
-                    return TestResult { name, status: "n/a", detail: format!("unknown environment {}", r), result_xml: None };
+                    return TestResult {
+                        name,
+                        status: "n/a",
+                        detail: format!("unknown environment {}", r),
+                        result_xml: None,
+                    };
                 }
             } else {
                 env = parse_env(&c, dir);
@@ -249,14 +342,25 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
     }
     let _ = env_dir;
     if env.schema {
-        return TestResult { name, status: "n/a", detail: "schema-aware environment".into(), result_xml: None };
+        return TestResult {
+            name,
+            status: "n/a",
+            detail: "schema-aware environment".into(),
+            result_xml: None,
+        };
     }
-    let test = children(tc).into_iter().find(|c| &*c.local_name() == "test").unwrap();
+    let test = children(tc)
+        .into_iter()
+        .find(|c| &*c.local_name() == "test")
+        .unwrap();
     let query = match attr(&test, "file") {
         Some(f) => std::fs::read_to_string(dir.join(f)).unwrap_or_default(),
         None => test.string_value(),
     };
-    let result_el = children(tc).into_iter().find(|c| &*c.local_name() == "result").unwrap();
+    let result_el = children(tc)
+        .into_iter()
+        .find(|c| &*c.local_name() == "result")
+        .unwrap();
     let expected = children(&result_el).into_iter().next().unwrap();
 
     // static context
@@ -279,7 +383,14 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
     if let Some(c) = &env.collation {
         match Collation::from_uri(c) {
             Some(col) => denv.default_collation = col,
-            None => return TestResult { name, status: "n/a", detail: format!("collation {}", c), result_xml: None },
+            None => {
+                return TestResult {
+                    name,
+                    status: "n/a",
+                    detail: format!("collation {}", c),
+                    result_xml: None,
+                }
+            }
         }
     }
     for (n, props) in &env.decimal_formats {
@@ -330,8 +441,16 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
             collections.insert(u.clone(), files.clone());
         }
     }
-    denv.resolver = Box::new(Resolver { resources, collections, default_collection });
-    denv.env_vars = vec![("QTTEST".into(), "42".into()), ("QTTEST2".into(), "other".into()), ("QTTESTEMPTY".into(), "".into())];
+    denv.resolver = Box::new(Resolver {
+        resources,
+        collections,
+        default_collection,
+    });
+    denv.env_vars = vec![
+        ("QTTEST".into(), "42".into()),
+        ("QTTEST2".into(), "other".into()),
+        ("QTTESTEMPTY".into(), "".into()),
+    ];
     let denv = Rc::new(denv);
     let mut ctx = Ctx::new(denv.clone());
 
@@ -342,7 +461,14 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
     for (role, file, uri) in &env.sources {
         let d = match load_file(file, uri.as_deref()) {
             Ok(d) => d,
-            Err(e) => return TestResult { name, status: "error", detail: format!("source load: {}", e), result_xml: None },
+            Err(e) => {
+                return TestResult {
+                    name,
+                    status: "error",
+                    detail: format!("source load: {}", e),
+                    result_xml: None,
+                }
+            }
         };
         if let Some(u) = uri {
             let abs = match &sc.base_uri {
@@ -361,9 +487,22 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
         }
     }
     for (role, content) in &env.content_sources {
-        let d = match parse_document(content, &ParseOptions { namespaces: true, ..Default::default() }) {
+        let d = match parse_document(
+            content,
+            &ParseOptions {
+                namespaces: true,
+                ..Default::default()
+            },
+        ) {
             Ok(d) => d,
-            Err(e) => return TestResult { name, status: "error", detail: format!("content source: {}", e), result_xml: None },
+            Err(e) => {
+                return TestResult {
+                    name,
+                    status: "error",
+                    detail: format!("content source: {}", e),
+                    result_xml: None,
+                }
+            }
         };
         if role == "." {
             context_item = Some(Item::Node(d.root()));
@@ -373,7 +512,14 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
         let sc2 = sc.clone();
         let v = match XPath::compile(sel, &sc2).and_then(|x| x.evaluate(&mut ctx, None)) {
             Ok(v) => v,
-            Err(e) => return TestResult { name, status: "error", detail: format!("param eval: {}", e), result_xml: None },
+            Err(e) => {
+                return TestResult {
+                    name,
+                    status: "error",
+                    detail: format!("param eval: {}", e),
+                    result_xml: None,
+                }
+            }
         };
         let q = resolve_qname(pname, &sc, false).unwrap_or_else(|_| QName::local(pname));
         globals.insert(q, values.len());
@@ -382,14 +528,25 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
     if let Some(sel) = &env.context_item {
         match XPath::compile(sel, &sc).and_then(|x| x.evaluate(&mut ctx, None)) {
             Ok(v) => context_item = v.into_iter().next(),
-            Err(e) => return TestResult { name, status: "error", detail: format!("context item: {}", e), result_xml: None },
+            Err(e) => {
+                return TestResult {
+                    name,
+                    status: "error",
+                    detail: format!("context item: {}", e),
+                    result_xml: None,
+                }
+            }
         }
     }
     sc.globals = Rc::new(globals);
-    ctx.globals = values.into_iter().map(|v| GlobalSlot::Done(Rc::new(v))).collect();
+    ctx.globals = values
+        .into_iter()
+        .map(|v| GlobalSlot::Done(Rc::new(v)))
+        .collect();
 
     // run
-    let outcome: XResult<Seq> = XPath::compile(&query, &sc).and_then(|xp| xp.evaluate(&mut ctx, context_item.clone()));
+    let outcome: XResult<Seq> =
+        XPath::compile(&query, &sc).and_then(|xp| xp.evaluate(&mut ctx, context_item.clone()));
     let (ok, detail) = check(&expected, &outcome, &mut ctx, &sc);
     let result_xml = match &outcome {
         Ok(v) => Some(transport(v)),
@@ -412,10 +569,20 @@ fn run_case(tc: &NodeRef, dir: &Path, local_envs: &HashMap<String, (Env, PathBuf
     } else {
         match &outcome {
             Ok(v) => format!("{} | got: {}", detail, truncate(&transport(v), 300)),
-            Err(e) => format!("{} | got error {}: {}", detail, e.code.local, truncate(&e.msg, 200)),
+            Err(e) => format!(
+                "{} | got error {}: {}",
+                detail,
+                e.code.local,
+                truncate(&e.msg, 200)
+            ),
         }
     };
-    TestResult { name, status, detail, result_xml }
+    TestResult {
+        name,
+        status,
+        detail,
+        result_xml,
+    }
 }
 
 fn expects_error(e: &NodeRef) -> bool {
@@ -436,7 +603,11 @@ fn truncate(s: &str, n: usize) -> String {
 
 /// Transport form for results (used in logs and by the independent judge)
 pub fn transport(v: &[Item]) -> String {
-    let p = xmloom::xml::serialize::SerParams { method: xmloom::xml::serialize::Method::Adaptive, item_separator: Some(", ".into()), ..Default::default() };
+    let p = xmloom::xml::serialize::SerParams {
+        method: xmloom::xml::serialize::Method::Adaptive,
+        item_separator: Some(", ".into()),
+        ..Default::default()
+    };
     match xmloom::xml::serialize::serialize(v, &p) {
         Ok(s) => format!("({})", s),
         Err(e) => format!("<unserializable: {}>", e),
@@ -460,7 +631,10 @@ fn check(e: &NodeRef, outcome: &XResult<Seq>, ctx: &mut Ctx, sc: &StaticContext)
             let code = attr(e, "code").unwrap_or_default();
             match outcome {
                 Err(err) => {
-                    if code == "*" || err.code.local.as_ref() == code.trim_start_matches("err:") || format!("{}", err.code.local) == code {
+                    if code == "*"
+                        || err.code.local.as_ref() == code.trim_start_matches("err:")
+                        || format!("{}", err.code.local) == code
+                    {
                         (true, String::new())
                     } else {
                         (false, format!("expected error {}", code))
@@ -500,12 +674,24 @@ fn check(e: &NodeRef, outcome: &XResult<Seq>, ctx: &mut Ctx, sc: &StaticContext)
                 Err(_) => return (false, format!("expected {}", kind)),
             };
             let text = e.string_value();
-            let cx = CmpCtx { collation: &Collation::Codepoint, implicit_tz: 0 };
+            let cx = CmpCtx {
+                collation: &Collation::Codepoint,
+                implicit_tz: 0,
+            };
             match &*kind {
-                "assert-true" => (matches!(v.as_slice(), [Item::Atomic(Atomic::Boolean(true))]), "expected true".into()),
-                "assert-false" => (matches!(v.as_slice(), [Item::Atomic(Atomic::Boolean(false))]), "expected false".into()),
+                "assert-true" => (
+                    matches!(v.as_slice(), [Item::Atomic(Atomic::Boolean(true))]),
+                    "expected true".into(),
+                ),
+                "assert-false" => (
+                    matches!(v.as_slice(), [Item::Atomic(Atomic::Boolean(false))]),
+                    "expected false".into(),
+                ),
                 "assert-empty" => (v.is_empty(), "expected empty".into()),
-                "assert-count" => (v.len().to_string() == text.trim(), format!("expected count {}", text.trim())),
+                "assert-count" => (
+                    v.len().to_string() == text.trim(),
+                    format!("expected count {}", text.trim()),
+                ),
                 "assert-eq" => match eval_expected(&text, sc, ctx) {
                     Ok(exp) => {
                         if v.len() != 1 || exp.len() != 1 {
@@ -513,17 +699,27 @@ fn check(e: &NodeRef, outcome: &XResult<Seq>, ctx: &mut Ctx, sc: &StaticContext)
                         }
                         let ok = match (&v[0], &exp[0]) {
                             (Item::Atomic(a), Item::Atomic(b)) => {
-                                (a.is_nan() && b.is_nan()) || compare_atomic(a, b, CmpOp::Eq, &cx).unwrap_or(false)
+                                (a.is_nan() && b.is_nan())
+                                    || compare_atomic(a, b, CmpOp::Eq, &cx).unwrap_or(false)
                             }
                             _ => false,
                         };
                         (ok, format!("assert-eq {}", text))
                     }
-                    Err(er) => (false, format!("assert-eq: cannot evaluate expected: {}", er)),
+                    Err(er) => (
+                        false,
+                        format!("assert-eq: cannot evaluate expected: {}", er),
+                    ),
                 },
                 "assert-deep-eq" => match eval_expected(&text, sc, ctx) {
-                    Ok(exp) => (deep_equal(v, &exp, &cx).unwrap_or(false), format!("assert-deep-eq {}", text)),
-                    Err(er) => (false, format!("assert-deep-eq: cannot evaluate expected: {}", er)),
+                    Ok(exp) => (
+                        deep_equal(v, &exp, &cx).unwrap_or(false),
+                        format!("assert-deep-eq {}", text),
+                    ),
+                    Err(er) => (
+                        false,
+                        format!("assert-deep-eq: cannot evaluate expected: {}", er),
+                    ),
                 },
                 "assert-permutation" => match eval_expected(&text, sc, ctx) {
                     Ok(exp) => {
@@ -549,11 +745,21 @@ fn check(e: &NodeRef, outcome: &XResult<Seq>, ctx: &mut Ctx, sc: &StaticContext)
                     Err(er) => (false, format!("permutation expected: {}", er)),
                 },
                 "assert-string-value" => {
-                    let parts: Vec<String> = v.iter().map(|i| string_value(i).map(|s| s.to_string()).unwrap_or_default()).collect();
+                    let parts: Vec<String> = v
+                        .iter()
+                        .map(|i| string_value(i).map(|s| s.to_string()).unwrap_or_default())
+                        .collect();
                     let got = parts.join(" ");
                     let norm = attr(e, "normalize-space").as_deref() == Some("true");
-                    let (g, x) = if norm { (normalize(&got), normalize(&text)) } else { (got, text.clone()) };
-                    (g == x, format!("assert-string-value '{}'", truncate(&text, 100)))
+                    let (g, x) = if norm {
+                        (normalize(&got), normalize(&text))
+                    } else {
+                        (got, text.clone())
+                    };
+                    (
+                        g == x,
+                        format!("assert-string-value '{}'", truncate(&text, 100)),
+                    )
                 }
                 "assert-type" => match parse_sequence_type(&text, sc) {
                     Ok(t) => (t.matches(v), format!("assert-type {}", text)),
@@ -569,25 +775,41 @@ fn check(e: &NodeRef, outcome: &XResult<Seq>, ctx: &mut Ctx, sc: &StaticContext)
                     let r = XPath::compile(&text, &sc2).and_then(|x| x.evaluate(ctx, None));
                     ctx.globals.pop();
                     match r {
-                        Ok(b) => (matches!(b.as_slice(), [Item::Atomic(Atomic::Boolean(true))]), format!("assert {}", truncate(&text, 120))),
-                        Err(er) => (false, format!("assert {} raised {}", truncate(&text, 80), er)),
+                        Ok(b) => (
+                            matches!(b.as_slice(), [Item::Atomic(Atomic::Boolean(true))]),
+                            format!("assert {}", truncate(&text, 120)),
+                        ),
+                        Err(er) => (
+                            false,
+                            format!("assert {} raised {}", truncate(&text, 80), er),
+                        ),
                     }
                 }
                 "assert-xml" => {
                     let exp_text = match attr(e, "file") {
-                        Some(f) => std::fs::read_to_string(CUR_DIR.with(|d| d.borrow().join(f))).unwrap_or_default(),
+                        Some(f) => std::fs::read_to_string(CUR_DIR.with(|d| d.borrow().join(f)))
+                            .unwrap_or_default(),
                         None => text.clone(),
                     };
-                    let p = xmloom::xml::serialize::SerParams { omit_xml_declaration: true, ..Default::default() };
+                    let p = xmloom::xml::serialize::SerParams {
+                        omit_xml_declaration: true,
+                        ..Default::default()
+                    };
                     let got = match xmloom::xml::serialize::serialize(v, &p) {
                         Ok(s) => s,
                         Err(er) => return (false, format!("serialize: {}", er)),
                     };
                     let ignore_prefixes = attr(e, "ignore-prefixes").as_deref() == Some("true");
-                    (xml_equal(&got, &exp_text, ignore_prefixes), format!("assert-xml {}", truncate(&exp_text, 120)))
+                    (
+                        xml_equal(&got, &exp_text, ignore_prefixes),
+                        format!("assert-xml {}", truncate(&exp_text, 120)),
+                    )
                 }
                 "serialization-matches" => {
-                    let p = xmloom::xml::serialize::SerParams { omit_xml_declaration: true, ..Default::default() };
+                    let p = xmloom::xml::serialize::SerParams {
+                        omit_xml_declaration: true,
+                        ..Default::default()
+                    };
                     let got = xmloom::xml::serialize::serialize(v, &p).unwrap_or_default();
                     let flags = attr(e, "flags").unwrap_or_default();
                     match xmloom::xpath::regex::Regex::new(&text, &flags) {
@@ -611,12 +833,21 @@ pub fn xml_equal(a: &str, b: &str, _ignore_prefixes: bool) -> bool {
         return true;
     }
     let wrap = |s: &str| format!("<w>{}</w>", s);
-    let opts = ParseOptions { namespaces: true, ..Default::default() };
-    let (da, db) = match (parse_document(&wrap(a), &opts), parse_document(&wrap(b), &opts)) {
+    let opts = ParseOptions {
+        namespaces: true,
+        ..Default::default()
+    };
+    let (da, db) = match (
+        parse_document(&wrap(a), &opts),
+        parse_document(&wrap(b), &opts),
+    ) {
         (Ok(x), Ok(y)) => (x, y),
         _ => return false,
     };
-    let cx = CmpCtx { collation: &Collation::Codepoint, implicit_tz: 0 };
+    let cx = CmpCtx {
+        collation: &Collation::Codepoint,
+        implicit_tz: 0,
+    };
     if deep_equal_node(&da.root(), &db.root(), &cx) {
         return true;
     }
@@ -624,10 +855,20 @@ pub fn xml_equal(a: &str, b: &str, _ignore_prefixes: bool) -> bool {
     // top-level children with whitespace-only text nodes removed
     let top = |d: &Rc<Document>| -> Vec<NodeRef> {
         let w = d.root().first_child().unwrap();
-        w.children().filter(|c| !(c.kind() == NodeKind::Text && c.value().trim().is_empty()) && c.kind() != NodeKind::Comment && c.kind() != NodeKind::PI).collect()
+        w.children()
+            .filter(|c| {
+                !(c.kind() == NodeKind::Text && c.value().trim().is_empty())
+                    && c.kind() != NodeKind::Comment
+                    && c.kind() != NodeKind::PI
+            })
+            .collect()
     };
     let (ta, tb) = (top(&da), top(&db));
-    ta.len() == tb.len() && ta.iter().zip(tb.iter()).all(|(x, y)| deep_equal_node(x, y, &cx))
+    ta.len() == tb.len()
+        && ta
+            .iter()
+            .zip(tb.iter())
+            .all(|(x, y)| deep_equal_node(x, y, &cx))
 }
 
 pub fn load_catalog(suite: &Path) -> (Vec<PathBuf>, HashMap<String, (Env, PathBuf)>) {

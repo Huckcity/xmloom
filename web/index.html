@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xmloom — XSLT 3.0, XPath 3.1 &amp; Schematron in Rust · e-invoice validator</title>
+<meta name="description" content="Validate EN 16931 and Peppol BIS e-invoices in your browser, and run XSLT 3.0 / XPath 3.1 — a pure-Rust engine compiled to WebAssembly. Nothing leaves your machine.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f2a5a'/%3E%3Cpath d='M8 6v20M14 6v20M20 6v20M26 6v20' stroke='%23e9dfc9' stroke-width='3'/%3E%3Cpath d='M4 11h24M4 21h24' stroke='%23c0392b' stroke-width='3'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="weave" aria-hidden="true"></div>
+<header class="masthead">
+  <div class="wrap">
+    <a class="brand" href="#top">xml<span>oom</span></a>
+    <nav>
+      <a href="#validate">Validate an invoice</a>
+      <a href="#playground">Playground</a>
+      <a href="#evidence">Conformance</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Huckcity/xmloom">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap">
+    <p class="kicker">XSLT 3.0 · XPath 3.1 · ISO Schematron · pure Rust</p>
+    <h1>Validate EU e-invoices without Java.</h1>
+    <p class="lede">xmloom runs the official EN&nbsp;16931 and Peppol BIS validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>identical validation reports to Saxon on all 1,862 test invoices</strong> we judged. Your file never leaves this page.</p>
+  </section>
+
+  <section id="validate" class="panel wrap">
+    <div class="panel-head">
+      <h2><span class="num">01</span> Validate an invoice</h2>
+      <p class="hint">UBL 2.1 Invoice / CreditNote or UN/CEFACT CII. Syntax is detected automatically.</p>
+    </div>
+    <div class="validator">
+      <div class="drop" id="drop" tabindex="0">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 8h20l10 10v38H18z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M38 8v10h10" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M24 30h18M24 37h18M24 44h12" stroke="currentColor" stroke-width="2.5"/></svg>
+        <p><strong>Drop an XML invoice</strong> or <label class="linkish">choose a file<input type="file" id="file" accept=".xml,text/xml,application/xml" hidden></label></p>
+        <p class="samples">or try a sample:
+          <button data-sample="ubl-invoice.xml">UBL invoice</button>
+          <button data-sample="ubl-invalid.xml">UBL with errors</button>
+          <button data-sample="ubl-creditnote.xml">UBL credit note</button>
+          <button data-sample="cii-invoice.xml">CII invoice</button>
+        </p>
+        <fieldset class="rules">
+          <legend>Rule sets</legend>
+          <label><input type="checkbox" id="rs-en" checked> EN&nbsp;16931 (CEN, bundled)</label>
+          <label><input type="checkbox" id="rs-peppol" checked> Peppol BIS Billing&nbsp;3.0 (fetched from OpenPEPPOL)</label>
+        </fieldset>
+      </div>
+      <div class="result" id="result" aria-live="polite">
+        <div class="empty">
+          <p>Results appear here: every business rule that fails, with its BR code, the message from the rule authors, and where in the document it fired.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="playground" class="panel wrap">
+    <div class="panel-head">
+      <h2><span class="num">02</span> XSLT &amp; XPath playground</h2>
+      <p class="hint">The same engine. Templates, grouping, maps, arrays, higher-order functions, <code>xsl:evaluate</code>, JSON.</p>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-mode="xslt">XSLT 3.0</button>
+      <button role="tab" aria-selected="false" data-mode="xpath">XPath 3.1</button>
+    </div>
+    <div class="editors">
+      <label class="ed"><span>Input XML</span><textarea id="pg-xml" spellcheck="false"></textarea></label>
+      <label class="ed" id="pg-code-wrap"><span id="pg-code-label">Stylesheet</span><textarea id="pg-code" spellcheck="false"></textarea></label>
+    </div>
+    <div class="runbar">
+      <button class="run" id="pg-run">Run <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+      <span class="timing" id="pg-time"></span>
+    </div>
+    <pre class="output" id="pg-out"></pre>
+  </section>
+
+  <section id="evidence" class="panel wrap">
+    <div class="panel-head">
+      <h2><span class="num">03</span> Measured, not claimed</h2>
+      <p class="hint">Every number below comes from an external judge: the W3C test suites and Saxon-HE 13.1 as the reference implementation.</p>
+    </div>
+    <div class="stats">
+      <figure><b>1,862 / 1,862</b><figcaption>e-invoice validation reports identical to Saxon-HE (EN 16931 UBL &amp; CII official XSLT, Peppol BIS 3 Schematron)</figcaption></figure>
+      <figure><b id="ev-qt3">98.5%</b><figcaption>of the 21,855 applicable W3C QT3 tests for XPath 3.1</figcaption></figure>
+      <figure><b id="ev-xslt">86.8%</b><figcaption>of the 7,722 applicable W3C XSLT 3.0 tests (streaming, schema-aware and package tests excluded)</figcaption></figure>
+      <figure><b>≤ Saxon</b><figcaption>batch validation time on every rule set, including stylesheet compilation</figcaption></figure>
+    </div>
+    <p class="fine">Full tables, methodology and known gaps are in the <a href="https://github.com/Huckcity/xmloom#conformance">README</a>.</p>
+  </section>
+
+  <section id="install" class="panel wrap">
+    <div class="panel-head">
+      <h2><span class="num">04</span> Use it anywhere</h2>
+    </div>
+    <div class="install">
+      <div><h3>Command line</h3><pre>xmloom validate --rules EN16931-UBL-validation.xslt invoice.xml
+xmloom -s:in.xml -xsl:style.xsl -o:out.html
+xmloom schematron -sch:rules.sch -s:doc.xml</pre></div>
+      <div><h3>Python</h3><pre>import xmloom
+rules = xmloom.Validator.schematron("PEPPOL-EN16931-UBL.sch")
+report = rules.validate(open("invoice.xml").read())
+print(report.valid, [f.id for f in report.errors])</pre></div>
+      <div><h3>JavaScript (WASM)</h3><pre>import init, { compileSchematron, validate } from "xmloom";
+await init();
+const h = compileSchematron(schText);
+const r = JSON.parse(validate(h, invoiceXml, false));</pre></div>
+      <div><h3>Rust</h3><pre>let ss = xmloom::schematron::compile_schematron_file(
+    path, &amp;Default::default())?.stylesheet;
+let report = xmloom::schematron::validate_with(&amp;ss, &amp;doc)?;</pre></div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>xmloom <span id="ver"></span> · MIT licensed · EN 16931 validation artefacts © CEN, EUPL-1.2 · Peppol BIS rules © OpenPEPPOL, loaded from their repository · This page runs entirely in your browser.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -34,7 +34,11 @@ pub struct QName {
 
 impl QName {
     pub fn local(l: &str) -> QName {
-        QName { prefix: None, ns: None, local: l.into() }
+        QName {
+            prefix: None,
+            ns: None,
+            local: l.into(),
+        }
     }
     pub fn new(prefix: Option<&str>, ns: Option<&str>, local: &str) -> QName {
         QName {
@@ -64,7 +68,11 @@ impl QName {
         format!("Q{{{}}}{}", self.ns_str(), self.local)
     }
     pub fn with_prefix(&self, p: Option<Rc<str>>) -> QName {
-        QName { prefix: p, ns: self.ns.clone(), local: self.local.clone() }
+        QName {
+            prefix: p,
+            ns: self.ns.clone(),
+            local: self.local.clone(),
+        }
     }
 }
 
@@ -146,22 +154,36 @@ impl Document {
             for (i, n) in self.nodes.iter().enumerate() {
                 if n.kind == NodeKind::Element {
                     if let Some(q) = &n.name {
-                        let key = (q.ns.clone().unwrap_or_else(|| Rc::from("")), q.local.clone());
+                        let key = (
+                            q.ns.clone().unwrap_or_else(|| Rc::from("")),
+                            q.local.clone(),
+                        );
                         m.entry(key).or_default().push(i as u32);
                     }
                 }
             }
-            *self.name_index.borrow_mut() = Some(m.into_iter().map(|(k, v)| (k, Rc::new(v))).collect());
+            *self.name_index.borrow_mut() =
+                Some(m.into_iter().map(|(k, v)| (k, Rc::new(v))).collect());
         }
         let idx = self.name_index.borrow();
         let m = idx.as_ref().unwrap();
-        m.get(&(Rc::from(ns), Rc::from(local))).cloned().unwrap_or_default()
+        m.get(&(Rc::from(ns), Rc::from(local)))
+            .cloned()
+            .unwrap_or_default()
     }
     pub fn root(self: &Rc<Self>) -> NodeRef {
-        NodeRef { doc: self.clone(), idx: 0, sub: 0 }
+        NodeRef {
+            doc: self.clone(),
+            idx: 0,
+            sub: 0,
+        }
     }
     pub fn node(self: &Rc<Self>, idx: u32) -> NodeRef {
-        NodeRef { doc: self.clone(), idx, sub: 0 }
+        NodeRef {
+            doc: self.clone(),
+            idx,
+            sub: 0,
+        }
     }
     pub fn build_ids(&self) {
         if self.ids.borrow().is_some() {
@@ -205,7 +227,14 @@ impl Hash for NodeRef {
 }
 impl fmt::Debug for NodeRef {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "Node({:?} {:?} #{}.{})", self.kind(), self.name(), self.idx, self.sub)
+        write!(
+            f,
+            "Node({:?} {:?} #{}.{})",
+            self.kind(),
+            self.name(),
+            self.idx,
+            self.sub
+        )
     }
 }
 
@@ -227,7 +256,11 @@ impl NodeRef {
     }
     #[inline]
     fn at(&self, idx: u32) -> NodeRef {
-        NodeRef { doc: self.doc.clone(), idx, sub: 0 }
+        NodeRef {
+            doc: self.doc.clone(),
+            idx,
+            sub: 0,
+        }
     }
     fn ns_entry(&self) -> (Rc<str>, Rc<str>) {
         let list = self.namespace_list();
@@ -246,7 +279,11 @@ impl NodeRef {
             if p.is_empty() {
                 return None;
             }
-            return Some(QName { prefix: None, ns: None, local: p });
+            return Some(QName {
+                prefix: None,
+                ns: None,
+                local: p,
+            });
         }
         self.data().name.clone()
     }
@@ -341,7 +378,11 @@ impl NodeRef {
     pub fn children(&self) -> ChildIter {
         ChildIter {
             doc: self.doc.clone(),
-            next: if self.sub > 0 { NONE } else { self.data().first_child },
+            next: if self.sub > 0 {
+                NONE
+            } else {
+                self.data().first_child
+            },
         }
     }
     pub fn attributes(&self) -> impl Iterator<Item = NodeRef> + '_ {
@@ -353,7 +394,13 @@ impl NodeRef {
         (s..s + c).map(move |i| self.at(i))
     }
     pub fn attribute(&self, ns: &str, local: &str) -> Option<NodeRef> {
-        self.attributes().find(|a| a.data().name.as_ref().map(|q| q.is(ns, local)).unwrap_or(false))
+        self.attributes().find(|a| {
+            a.data()
+                .name
+                .as_ref()
+                .map(|q| q.is(ns, local))
+                .unwrap_or(false)
+        })
     }
     pub fn attr_value(&self, local: &str) -> Option<Rc<str>> {
         self.attribute("", local).map(|a| a.data().value.clone())
@@ -370,7 +417,11 @@ impl NodeRef {
                 (self.idx + 1, d.end)
             }
         };
-        DescIter { doc: self.doc.clone(), cur: start, end }
+        DescIter {
+            doc: self.doc.clone(),
+            cur: start,
+            end,
+        }
     }
     pub fn is_ancestor_of(&self, other: &NodeRef) -> bool {
         // proper ancestor
@@ -452,14 +503,23 @@ impl NodeRef {
     }
     fn namespace_list(&self) -> Rc<Vec<(Rc<str>, Rc<str>)>> {
         let mut cache = self.doc.ns_nodes.borrow_mut();
-        cache.entry(self.idx).or_insert_with(|| Rc::new(self.at(self.idx).in_scope_namespaces())).clone()
+        cache
+            .entry(self.idx)
+            .or_insert_with(|| Rc::new(self.at(self.idx).in_scope_namespaces()))
+            .clone()
     }
     pub fn namespace_nodes(&self) -> Vec<NodeRef> {
         if self.sub > 0 || self.kind() != NodeKind::Element {
             return vec![];
         }
         let n = self.namespace_list().len() as u32;
-        (1..=n).map(|k| NodeRef { doc: self.doc.clone(), idx: self.idx, sub: k }).collect()
+        (1..=n)
+            .map(|k| NodeRef {
+                doc: self.doc.clone(),
+                idx: self.idx,
+                sub: k,
+            })
+            .collect()
     }
     pub fn lookup_prefix(&self, prefix: &str) -> Option<Rc<str>> {
         if prefix == "xml" {
@@ -489,7 +549,11 @@ impl NodeRef {
                 if let Some(a) = n.attribute(XML_NS, "base") {
                     bases.push(a.data().value.clone());
                 }
-            } else if k == NodeKind::Attribute || k == NodeKind::Text || k == NodeKind::Comment || k == NodeKind::Namespace {
+            } else if k == NodeKind::Attribute
+                || k == NodeKind::Text
+                || k == NodeKind::Comment
+                || k == NodeKind::Namespace
+            {
                 if first && k == NodeKind::Namespace {
                     return None;
                 }
@@ -561,7 +625,11 @@ impl Iterator for ChildIter {
         }
         let i = self.next;
         self.next = self.doc.nodes[i as usize].next_sibling;
-        Some(NodeRef { doc: self.doc.clone(), idx: i, sub: 0 })
+        Some(NodeRef {
+            doc: self.doc.clone(),
+            idx: i,
+            sub: 0,
+        })
     }
 }
 
@@ -577,7 +645,11 @@ impl Iterator for DescIter {
             let i = self.cur;
             self.cur += 1;
             if self.doc.nodes[i as usize].kind != NodeKind::Attribute {
-                return Some(NodeRef { doc: self.doc.clone(), idx: i, sub: 0 });
+                return Some(NodeRef {
+                    doc: self.doc.clone(),
+                    idx: i,
+                    sub: 0,
+                });
             }
         }
         None
@@ -740,7 +812,11 @@ impl TreeBuilder {
         let prefix = name.prefix_str().to_string();
         if uri.is_empty() {
             if is_elem && !prefix.is_empty() {
-                return QName { prefix: None, ns: None, local: name.local };
+                return QName {
+                    prefix: None,
+                    ns: None,
+                    local: name.local,
+                };
             }
             if is_elem {
                 // ensure default namespace is undeclared
@@ -762,7 +838,9 @@ impl TreeBuilder {
                 .ns_scope
                 .iter()
                 .rev()
-                .find(|(_, p, u)| !p.is_empty() && &**u == uri && self.scope_lookup(p).as_deref() == Some(&uri))
+                .find(|(_, p, u)| {
+                    !p.is_empty() && &**u == uri && self.scope_lookup(p).as_deref() == Some(&uri)
+                })
                 .map(|(_, p, _)| p.clone());
             if let Some(p) = found {
                 return name.with_prefix(Some(p));
@@ -776,14 +854,21 @@ impl TreeBuilder {
             Some(_) | None => {
                 // is the prefix declared on the current element already (conflict)?
                 let cur = self.current();
-                let conflict = self.nodes[cur as usize].ns_decls.iter().any(|(p, u)| **p == *prefix && **u != *uri);
+                let conflict = self.nodes[cur as usize]
+                    .ns_decls
+                    .iter()
+                    .any(|(p, u)| **p == *prefix && **u != *uri);
                 if conflict {
                     // reuse another existing binding or invent one
                     let found = self
                         .ns_scope
                         .iter()
                         .rev()
-                        .find(|(_, p, u)| (is_elem || !p.is_empty()) && **u == *uri && self.scope_lookup(p).as_deref() == Some(&uri))
+                        .find(|(_, p, u)| {
+                            (is_elem || !p.is_empty())
+                                && **u == *uri
+                                && self.scope_lookup(p).as_deref() == Some(&uri)
+                        })
                         .map(|(_, p, _)| p.clone());
                     let p = match found {
                         Some(p) => p,
@@ -816,17 +901,41 @@ impl TreeBuilder {
     pub fn namespace(&mut self, prefix: Rc<str>, uri: Rc<str>) -> Result<(), BuildError> {
         let cur = self.current();
         if cur == NONE || self.nodes[cur as usize].kind != NodeKind::Element {
-            return Err(BuildError("XTDE0420", "namespace node outside element".into()));
+            return Err(BuildError(
+                "XTDE0420",
+                "namespace node outside element".into(),
+            ));
         }
         if !self.open_start {
-            return Err(BuildError("XTDE0410", "namespace node added after children".into()));
+            return Err(BuildError(
+                "XTDE0410",
+                "namespace node added after children".into(),
+            ));
         }
-        if let Some((_, u)) = self.nodes[cur as usize].ns_decls.iter().find(|(p, _)| *p == prefix).cloned() {
+        if let Some((_, u)) = self.nodes[cur as usize]
+            .ns_decls
+            .iter()
+            .find(|(p, _)| *p == prefix)
+            .cloned()
+        {
             if u != uri {
                 let ename = self.nodes[cur as usize].name.clone().unwrap();
-                let explicit = self.nodes[cur as usize].ns_decls.iter().filter(|(p, _)| *p == prefix).count();
-                let invented = self.fixup_decls.iter().any(|(e, p)| *e == cur && *p == prefix);
-                if self.fixup && invented && !prefix.is_empty() && ename.prefix_str() == &*prefix && ename.ns_str() == &*u && explicit == 1 {
+                let explicit = self.nodes[cur as usize]
+                    .ns_decls
+                    .iter()
+                    .filter(|(p, _)| *p == prefix)
+                    .count();
+                let invented = self
+                    .fixup_decls
+                    .iter()
+                    .any(|(e, p)| *e == cur && *p == prefix);
+                if self.fixup
+                    && invented
+                    && !prefix.is_empty()
+                    && ename.prefix_str() == &*prefix
+                    && ename.ns_str() == &*u
+                    && explicit == 1
+                {
                     // the conflicting binding only serves the element name: move the element to a fresh prefix
                     let np = self.fresh_prefix(&u);
                     let nd = &mut self.nodes[cur as usize];
@@ -845,7 +954,10 @@ impl TreeBuilder {
                     self.declare(prefix, uri);
                     return Ok(());
                 }
-                return Err(BuildError("XTDE0430", format!("namespace prefix '{}' conflicts", prefix)));
+                return Err(BuildError(
+                    "XTDE0430",
+                    format!("namespace prefix '{}' conflicts", prefix),
+                ));
             }
             return Ok(());
         }
@@ -853,11 +965,17 @@ impl TreeBuilder {
         let ename = self.nodes[cur as usize].name.clone().unwrap();
         if ename.prefix_str() == &*prefix && ename.ns_str() != &*uri {
             if prefix.is_empty() && self.fixup && !ename.ns_str().is_empty() {
-                return Err(BuildError("XTDE0430", "default namespace conflicts with element name".into()));
+                return Err(BuildError(
+                    "XTDE0430",
+                    "default namespace conflicts with element name".into(),
+                ));
             }
             if prefix.is_empty() && ename.ns_str().is_empty() {
                 // element in no namespace: cannot set a default ns
-                return Err(BuildError("XTDE0440", "default namespace declared for no-namespace element".into()));
+                return Err(BuildError(
+                    "XTDE0440",
+                    "default namespace declared for no-namespace element".into(),
+                ));
             }
         }
         self.declare(prefix, uri);
@@ -866,14 +984,27 @@ impl TreeBuilder {
     pub fn attribute(&mut self, name: QName, value: Rc<str>) -> Result<u32, BuildError> {
         let cur = self.current();
         if cur == NONE || self.nodes[cur as usize].kind != NodeKind::Element {
-            return Err(BuildError("XTDE0420", "attribute node outside element".into()));
+            return Err(BuildError(
+                "XTDE0420",
+                "attribute node outside element".into(),
+            ));
         }
         if !self.open_start {
-            return Err(BuildError("XTDE0410", "attribute added after children".into()));
+            return Err(BuildError(
+                "XTDE0410",
+                "attribute added after children".into(),
+            ));
         }
-        let name = if self.fixup { self.fix_name(name, false) } else { name };
+        let name = if self.fixup {
+            self.fix_name(name, false)
+        } else {
+            name
+        };
         // replace existing attribute of same name
-        let (s, c) = (self.nodes[cur as usize].attr_start, self.nodes[cur as usize].attr_count);
+        let (s, c) = (
+            self.nodes[cur as usize].attr_start,
+            self.nodes[cur as usize].attr_count,
+        );
         if c > 0 {
             for i in s..s + c {
                 if self.nodes[i as usize].name.as_ref() == Some(&name) {
@@ -886,7 +1017,11 @@ impl TreeBuilder {
         let idx = self.nodes.len() as u32;
         let mut nd = new_node(NodeKind::Attribute, cur, Some(name), value);
         nd.end = idx + 1;
-        let is_id = nd.name.as_ref().map(|q| q.is(XML_NS, "id")).unwrap_or(false);
+        let is_id = nd
+            .name
+            .as_ref()
+            .map(|q| q.is(XML_NS, "id"))
+            .unwrap_or(false);
         nd.is_id = is_id;
         if is_id {
             let v: String = nd.value.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -905,7 +1040,11 @@ impl TreeBuilder {
         let idx = self.nodes.len() as u32;
         let mut nd = new_node(NodeKind::Attribute, NONE, Some(name), value);
         nd.end = idx + 1;
-        nd.is_id = nd.name.as_ref().map(|q| q.is(XML_NS, "id")).unwrap_or(false);
+        nd.is_id = nd
+            .name
+            .as_ref()
+            .map(|q| q.is(XML_NS, "id"))
+            .unwrap_or(false);
         self.nodes.push(nd);
         self.roots.push(idx);
         idx
@@ -913,7 +1052,20 @@ impl TreeBuilder {
     pub fn free_namespace(&mut self, prefix: Rc<str>, uri: Rc<str>) -> u32 {
         // represented as an element-less namespace: we model it as a text-like node
         let idx = self.nodes.len() as u32;
-        let mut nd = new_node(NodeKind::Namespace, NONE, if prefix.is_empty() { None } else { Some(QName { prefix: None, ns: None, local: prefix }) }, uri);
+        let mut nd = new_node(
+            NodeKind::Namespace,
+            NONE,
+            if prefix.is_empty() {
+                None
+            } else {
+                Some(QName {
+                    prefix: None,
+                    ns: None,
+                    local: prefix,
+                })
+            },
+            uri,
+        );
         nd.end = idx + 1;
         self.nodes.push(nd);
         self.roots.push(idx);
@@ -931,7 +1083,10 @@ impl TreeBuilder {
         let cur = self.current();
         if cur != NONE {
             let last = self.nodes[cur as usize].last_child;
-            if last != NONE && last as usize == self.nodes.len() - 1 && self.nodes[last as usize].kind == NodeKind::Text {
+            if last != NONE
+                && last as usize == self.nodes.len() - 1
+                && self.nodes[last as usize].kind == NodeKind::Text
+            {
                 let mut v = String::with_capacity(self.nodes[last as usize].value.len() + s.len());
                 v.push_str(&self.nodes[last as usize].value);
                 v.push_str(s);
@@ -948,7 +1103,10 @@ impl TreeBuilder {
         let cur = self.current();
         if cur != NONE {
             let last = self.nodes[cur as usize].last_child;
-            if last != NONE && last as usize == self.nodes.len() - 1 && self.nodes[last as usize].kind == NodeKind::Text {
+            if last != NONE
+                && last as usize == self.nodes.len() - 1
+                && self.nodes[last as usize].kind == NodeKind::Text
+            {
                 self.text(&s);
                 return;
             }
@@ -962,7 +1120,12 @@ impl TreeBuilder {
     }
     pub fn pi(&mut self, target: &str, data: &str) {
         self.close_start();
-        self.append(new_node(NodeKind::PI, NONE, Some(QName::local(target)), Rc::from(data)));
+        self.append(new_node(
+            NodeKind::PI,
+            NONE,
+            Some(QName::local(target)),
+            Rc::from(data),
+        ));
     }
     pub fn end_element(&mut self) {
         self.close_start();
@@ -989,7 +1152,11 @@ impl TreeBuilder {
             }
             NodeKind::Element => {
                 let decls = if copy_ns {
-                    let mut d: Vec<(Rc<str>, Rc<str>)> = n.in_scope_namespaces().into_iter().filter(|(p, _)| &**p != "xml").collect();
+                    let mut d: Vec<(Rc<str>, Rc<str>)> = n
+                        .in_scope_namespaces()
+                        .into_iter()
+                        .filter(|(p, _)| &**p != "xml")
+                        .collect();
                     // if parent has default ns but element has none, undeclare
                     if !d.iter().any(|(p, _)| p.is_empty()) {
                         if let Some(u) = self.scope_lookup("") {
@@ -999,7 +1166,15 @@ impl TreeBuilder {
                         }
                     }
                     // drop declarations already in scope
-                    d.retain(|(p, u)| self.scope_lookup(p).as_deref() != Some(&**u) || (p.is_empty() && u.is_empty() && self.scope_lookup("").map(|x| !x.is_empty()).unwrap_or(false)));
+                    d.retain(|(p, u)| {
+                        self.scope_lookup(p).as_deref() != Some(&**u)
+                            || (p.is_empty()
+                                && u.is_empty()
+                                && self
+                                    .scope_lookup("")
+                                    .map(|x| !x.is_empty())
+                                    .unwrap_or(false))
+                    });
                     d
                 } else {
                     vec![]
@@ -1010,7 +1185,9 @@ impl TreeBuilder {
                     let nm = n.name().unwrap();
                     let p = nm.prefix.clone().unwrap_or_else(empty);
                     let u = nm.ns.clone().unwrap_or_else(empty);
-                    if self.scope_lookup(&p).as_deref() != Some(&*u) && !(u.is_empty() && self.scope_lookup(&p).is_none()) {
+                    if self.scope_lookup(&p).as_deref() != Some(&*u)
+                        && !(u.is_empty() && self.scope_lookup(&p).is_none())
+                    {
                         self.declare(p, u);
                     }
                 }
@@ -1041,7 +1218,11 @@ impl TreeBuilder {
         while !self.stack.is_empty() {
             self.end_element();
         }
-        let has_doc = self.nodes.first().map(|n| n.kind == NodeKind::Document).unwrap_or(false);
+        let has_doc = self
+            .nodes
+            .first()
+            .map(|n| n.kind == NodeKind::Document)
+            .unwrap_or(false);
         Rc::new(Document {
             nodes: self.nodes,
             id: next_doc_id(),

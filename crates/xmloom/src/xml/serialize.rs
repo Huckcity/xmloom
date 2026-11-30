@@ -84,8 +84,14 @@ pub fn method_from_str(s: &str) -> Option<Method> {
     })
 }
 
-const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr", "basefont", "frame", "isindex", "command"];
-const BOOL_ATTRS: &[&str] = &["checked", "compact", "declare", "defer", "disabled", "ismap", "multiple", "nohref", "noresize", "noshade", "nowrap", "readonly", "selected"];
+const VOID: &[&str] = &[
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "keygen", "link", "meta", "param",
+    "source", "track", "wbr", "basefont", "frame", "isindex", "command",
+];
+const BOOL_ATTRS: &[&str] = &[
+    "checked", "compact", "declare", "defer", "disabled", "ismap", "multiple", "nohref",
+    "noresize", "noshade", "nowrap", "readonly", "selected",
+];
 const XHTML_NS: &str = "http://www.w3.org/1999/xhtml";
 
 pub struct Serializer<'a> {
@@ -104,7 +110,10 @@ pub fn serialize(items: &[Item], p: &SerParams) -> XResult<String> {
         Method::Json => {
             let mut s = String::new();
             if items.len() > 1 {
-                return Err(XError::new("SERE0023", "JSON serialization of a sequence of more than one item"));
+                return Err(XError::new(
+                    "SERE0023",
+                    "JSON serialization of a sequence of more than one item",
+                ));
             }
             match items.first() {
                 None => s.push_str("null"),
@@ -125,7 +134,15 @@ pub fn serialize(items: &[Item], p: &SerParams) -> XResult<String> {
         _ => {}
     }
     let doc = normalize_sequence(items, p)?;
-    let mut s = Serializer { p, out: String::new(), ns_stack: vec![vec![]], depth: 0, wrote_decl: false, wrote_doctype: false, first_element: true };
+    let mut s = Serializer {
+        p,
+        out: String::new(),
+        ns_stack: vec![vec![]],
+        depth: 0,
+        wrote_decl: false,
+        wrote_doctype: false,
+        first_element: true,
+    };
     s.write_document(&doc.root())?;
     Ok(apply_normalization(s.out, p))
 }
@@ -167,7 +184,10 @@ pub fn normalize_sequence(items: &[Item], p: &SerParams) -> XResult<Rc<Document>
                 prev_atomic = false;
                 match n.kind() {
                     NodeKind::Attribute | NodeKind::Namespace => {
-                        return Err(XError::new("SENR0001", "Cannot serialize a free-standing attribute or namespace node"));
+                        return Err(XError::new(
+                            "SENR0001",
+                            "Cannot serialize a free-standing attribute or namespace node",
+                        ));
                     }
                     NodeKind::Document => {
                         for c in n.children() {
@@ -190,7 +210,10 @@ pub fn normalize_sequence(items: &[Item], p: &SerParams) -> XResult<Rc<Document>
                 prev_atomic = false;
             }
             Item::Map(_) | Item::Function(_) => {
-                return Err(XError::new("SENR0001", "Cannot serialize a map or function item with this output method"));
+                return Err(XError::new(
+                    "SENR0001",
+                    "Cannot serialize a map or function item with this output method",
+                ));
             }
         }
     }
@@ -213,7 +236,10 @@ impl<'a> Serializer<'a> {
         if self.p.method == Method::Xml || self.p.method == Method::Xhtml {
             let omit = self.p.omit_xml_declaration && self.p.standalone.is_none();
             if !omit {
-                let mut decl = format!("<?xml version=\"{}\" encoding=\"{}\"", self.p.version, self.p.encoding);
+                let mut decl = format!(
+                    "<?xml version=\"{}\" encoding=\"{}\"",
+                    self.p.version, self.p.encoding
+                );
                 if let Some(sa) = &self.p.standalone {
                     if sa != "omit" {
                         decl.push_str(&format!(" standalone=\"{}\"", sa));
@@ -233,7 +259,11 @@ impl<'a> Serializer<'a> {
         let _ = has_element;
         let children: Vec<NodeRef> = d.children().collect();
         for (i, c) in children.iter().enumerate() {
-            if self.p.indent && i > 0 && c.kind() != NodeKind::Text && children[i - 1].kind() != NodeKind::Text {
+            if self.p.indent
+                && i > 0
+                && c.kind() != NodeKind::Text
+                && children[i - 1].kind() != NodeKind::Text
+            {
                 self.out.push('\n');
             }
             self.write_node(c, false)?;
@@ -248,11 +278,21 @@ impl<'a> Serializer<'a> {
         self.wrote_doctype = true;
         let p = self.p;
         match (&p.doctype_public, &p.doctype_system) {
-            (Some(pubid), Some(sys)) => self.out.push_str(&format!("<!DOCTYPE {} PUBLIC \"{}\" \"{}\">", root_name, pubid, sys)),
-            (None, Some(sys)) => self.out.push_str(&format!("<!DOCTYPE {} SYSTEM \"{}\">", root_name, sys)),
-            (Some(pubid), None) if p.method == Method::Html => self.out.push_str(&format!("<!DOCTYPE {} PUBLIC \"{}\">", root_name, pubid)),
+            (Some(pubid), Some(sys)) => self.out.push_str(&format!(
+                "<!DOCTYPE {} PUBLIC \"{}\" \"{}\">",
+                root_name, pubid, sys
+            )),
+            (None, Some(sys)) => self
+                .out
+                .push_str(&format!("<!DOCTYPE {} SYSTEM \"{}\">", root_name, sys)),
+            (Some(pubid), None) if p.method == Method::Html => self
+                .out
+                .push_str(&format!("<!DOCTYPE {} PUBLIC \"{}\">", root_name, pubid)),
             _ => {
-                if (p.method == Method::Html || p.method == Method::Xhtml) && p.html_version >= 5.0 && root_name.eq_ignore_ascii_case("html") {
+                if (p.method == Method::Html || p.method == Method::Xhtml)
+                    && p.html_version >= 5.0
+                    && root_name.eq_ignore_ascii_case("html")
+                {
                     self.out.push_str("<!DOCTYPE html>");
                 } else {
                     return;
@@ -316,19 +356,26 @@ impl<'a> Serializer<'a> {
                 }
                 Ok(())
             }
-            _ => Err(XError::new("SENR0001", "Cannot serialize attribute or namespace node")),
+            _ => Err(XError::new(
+                "SENR0001",
+                "Cannot serialize attribute or namespace node",
+            )),
         }
     }
 
     fn write_element(&mut self, n: &NodeRef) -> XResult<()> {
         let name = n.name().unwrap();
         let html = is_html_like(self.p) && name.ns.is_none();
-        let xhtml_elem = self.p.method == Method::Xhtml || (self.p.method == Method::Html && name.ns_str() == XHTML_NS);
+        let xhtml_elem = self.p.method == Method::Xhtml
+            || (self.p.method == Method::Html && name.ns_str() == XHTML_NS);
         if self.first_element {
             self.first_element = false;
             if self.p.method != Method::Text {
-                let has_dt = self.p.doctype_system.is_some() || (self.p.method == Method::Html && self.p.doctype_public.is_some());
-                let html5 = (self.p.method == Method::Html || self.p.method == Method::Xhtml) && self.p.html_version >= 5.0 && name.local.eq_ignore_ascii_case("html");
+                let has_dt = self.p.doctype_system.is_some()
+                    || (self.p.method == Method::Html && self.p.doctype_public.is_some());
+                let html5 = (self.p.method == Method::Html || self.p.method == Method::Xhtml)
+                    && self.p.html_version >= 5.0
+                    && name.local.eq_ignore_ascii_case("html");
                 if has_dt || html5 {
                     if !self.out.is_empty() && !self.out.ends_with('\n') {
                         self.out.push('\n');
@@ -379,7 +426,8 @@ impl<'a> Serializer<'a> {
                     continue;
                 }
             }
-            if u.is_empty() && p.is_empty() && cur.as_deref().map(|c| c.is_empty()).unwrap_or(true) {
+            if u.is_empty() && p.is_empty() && cur.as_deref().map(|c| c.is_empty()).unwrap_or(true)
+            {
                 continue;
             }
             if html && p.is_empty() && u.is_empty() {
@@ -400,7 +448,12 @@ impl<'a> Serializer<'a> {
         for a in n.attributes() {
             let an = a.name().unwrap();
             let v = a.value();
-            if html && BOOL_ATTRS.contains(&an.local.to_ascii_lowercase().as_str()) && an.ns.is_none() && v.eq_ignore_ascii_case(&an.local) && self.p.method == Method::Html {
+            if html
+                && BOOL_ATTRS.contains(&an.local.to_ascii_lowercase().as_str())
+                && an.ns.is_none()
+                && v.eq_ignore_ascii_case(&an.local)
+                && self.p.method == Method::Html
+            {
                 self.out.push(' ');
                 self.out.push_str(&an.lexical());
                 continue;
@@ -408,7 +461,9 @@ impl<'a> Serializer<'a> {
             self.out.push(' ');
             self.out.push_str(&an.lexical());
             self.out.push_str("=\"");
-            let is_uri = (html || xhtml_elem) && self.p.escape_uri_attributes && is_uri_attr(&name.local, &an.local);
+            let is_uri = (html || xhtml_elem)
+                && self.p.escape_uri_attributes
+                && is_uri_attr(&name.local, &an.local);
             let val = if is_uri {
                 use unicode_normalization::UnicodeNormalization;
                 let nfc: String = v.nfc().collect();
@@ -423,7 +478,9 @@ impl<'a> Serializer<'a> {
         let children: Vec<NodeRef> = n.children().collect();
         let lname = name.local.to_ascii_lowercase();
         // html meta content-type insertion
-        let insert_meta = (html || (xhtml_elem && self.p.method != Method::Xml)) && lname == "head" && self.p.include_content_type;
+        let insert_meta = (html || (xhtml_elem && self.p.method != Method::Xml))
+            && lname == "head"
+            && self.p.include_content_type;
         if children.is_empty() && !insert_meta {
             if html {
                 self.out.push('>');
@@ -444,16 +501,28 @@ impl<'a> Serializer<'a> {
         }
         self.out.push('>');
         if insert_meta {
-            let mt = self.p.media_type.clone().unwrap_or_else(|| "text/html".into());
+            let mt = self
+                .p
+                .media_type
+                .clone()
+                .unwrap_or_else(|| "text/html".into());
             if self.p.indent {
                 self.newline_indent(self.depth + 1);
             }
             let close = if html { ">" } else { " />" };
-            self.out.push_str(&format!("<meta http-equiv=\"Content-Type\" content=\"{}; charset={}\"{}", mt, self.p.encoding, close));
+            self.out.push_str(&format!(
+                "<meta http-equiv=\"Content-Type\" content=\"{}; charset={}\"{}",
+                mt, self.p.encoding, close
+            ));
         }
         let raw = html && (lname == "script" || lname == "style");
         let cdata = self.p.cdata_section_elements.iter().any(|q| *q == name);
-        let indent_children = self.p.indent && !children.iter().any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty()) && !self.p.suppress_indentation.contains(&name) && !(html && (lname == "pre" || lname == "textarea" || raw));
+        let indent_children = self.p.indent
+            && !children
+                .iter()
+                .any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty())
+            && !self.p.suppress_indentation.contains(&name)
+            && !(html && (lname == "pre" || lname == "textarea" || raw));
         self.depth += 1;
         for c in &children {
             if indent_children && !(c.kind() == NodeKind::Text) {
@@ -506,7 +575,8 @@ impl<'a> Serializer<'a> {
     fn escape_text(&self, s: &str) -> String {
         let mut out = String::with_capacity(s.len());
         let html = is_html_like(self.p);
-        let ascii = self.p.encoding.eq_ignore_ascii_case("us-ascii") || self.p.encoding.eq_ignore_ascii_case("ascii");
+        let ascii = self.p.encoding.eq_ignore_ascii_case("us-ascii")
+            || self.p.encoding.eq_ignore_ascii_case("ascii");
         let latin1 = self.p.encoding.eq_ignore_ascii_case("iso-8859-1");
         for c in s.chars() {
             if let Some(r) = self.p.character_map.get(&c) {
@@ -520,8 +590,12 @@ impl<'a> Serializer<'a> {
                 '\r' => out.push_str("&#xD;"),
                 '\u{7F}'..='\u{9F}' if !html => out.push_str(&format!("&#x{:X};", c as u32)),
                 '\u{2028}' => out.push_str("&#x2028;"),
-                c if (ascii && c as u32 > 127) || (latin1 && c as u32 > 255) => out.push_str(&format!("&#{};", c as u32)),
-                c if (c as u32) < 0x20 && c != '\n' && c != '\t' => out.push_str(&format!("&#x{:X};", c as u32)),
+                c if (ascii && c as u32 > 127) || (latin1 && c as u32 > 255) => {
+                    out.push_str(&format!("&#{};", c as u32))
+                }
+                c if (c as u32) < 0x20 && c != '\n' && c != '\t' => {
+                    out.push_str(&format!("&#x{:X};", c as u32))
+                }
                 c => out.push(c),
             }
         }
@@ -553,7 +627,9 @@ impl<'a> Serializer<'a> {
                 '\t' => out.push_str("&#x9;"),
                 c if ascii && c as u32 > 127 => out.push_str(&format!("&#{};", c as u32)),
                 c if (c as u32) < 0x20 => out.push_str(&format!("&#x{:X};", c as u32)),
-                '\u{7F}'..='\u{9F}' | '\u{2028}' if !html => out.push_str(&format!("&#x{:X};", c as u32)),
+                '\u{7F}'..='\u{9F}' | '\u{2028}' if !html => {
+                    out.push_str(&format!("&#x{:X};", c as u32))
+                }
                 c => out.push(c),
             }
         }
@@ -566,7 +642,31 @@ fn is_uri_attr(elem: &str, attr: &str) -> bool {
     let a = attr.to_ascii_lowercase();
     matches!(
         (e.as_str(), a.as_str()),
-        ("a", "href") | ("a", "name") | ("area", "href") | ("base", "href") | ("blockquote", "cite") | ("del", "cite") | ("form", "action") | ("frame", "src") | ("frame", "longdesc") | ("head", "profile") | ("iframe", "src") | ("iframe", "longdesc") | ("img", "src") | ("img", "longdesc") | ("img", "usemap") | ("input", "src") | ("input", "usemap") | ("ins", "cite") | ("link", "href") | ("object", "classid") | ("object", "codebase") | ("object", "data") | ("object", "usemap") | ("q", "cite") | ("script", "src")
+        ("a", "href")
+            | ("a", "name")
+            | ("area", "href")
+            | ("base", "href")
+            | ("blockquote", "cite")
+            | ("del", "cite")
+            | ("form", "action")
+            | ("frame", "src")
+            | ("frame", "longdesc")
+            | ("head", "profile")
+            | ("iframe", "src")
+            | ("iframe", "longdesc")
+            | ("img", "src")
+            | ("img", "longdesc")
+            | ("img", "usemap")
+            | ("input", "src")
+            | ("input", "usemap")
+            | ("ins", "cite")
+            | ("link", "href")
+            | ("object", "classid")
+            | ("object", "codebase")
+            | ("object", "data")
+            | ("object", "usemap")
+            | ("q", "cite")
+            | ("script", "src")
     )
 }
 
@@ -588,7 +688,9 @@ pub fn json_escape(s: &str, out: &mut String, p: &SerParams) {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             '/' => out.push_str("\\/"),
-            c if (c as u32) < 0x20 || (0x7F..=0x9F).contains(&(c as u32)) => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c if (c as u32) < 0x20 || (0x7F..=0x9F).contains(&(c as u32)) => {
+                out.push_str(&format!("\\u{:04X}", c as u32))
+            }
             c => out.push(c),
         }
     }
@@ -602,7 +704,10 @@ fn json_item(i: &Item, p: &SerParams, out: &mut String, depth: usize) -> XResult
             Atomic::Integer(..) | Atomic::Decimal(_) | Atomic::Float(_) | Atomic::Double(_) => {
                 let f = a.to_f64();
                 if f.is_nan() || f.is_infinite() {
-                    return Err(XError::new("SERE0020", "NaN or INF cannot be serialized as JSON"));
+                    return Err(XError::new(
+                        "SERE0020",
+                        "NaN or INF cannot be serialized as JSON",
+                    ));
                 }
                 out.push_str(&a.to_str());
             }
@@ -628,7 +733,10 @@ fn json_item(i: &Item, p: &SerParams, out: &mut String, depth: usize) -> XResult
                 }
                 let ks = key.to_str();
                 if !seen.insert(ks.to_string()) && !p.allow_duplicate_names {
-                    return Err(XError::new("SERE0022", format!("Duplicate key '{}' in JSON output", ks)));
+                    return Err(XError::new(
+                        "SERE0022",
+                        format!("Duplicate key '{}' in JSON output", ks),
+                    ));
                 }
                 json_escape(&ks, out, p);
                 out.push(':');
@@ -650,7 +758,12 @@ fn json_item(i: &Item, p: &SerParams, out: &mut String, depth: usize) -> XResult
             }
             out.push(']');
         }
-        Item::Function(_) => return Err(XError::new("SERE0021", "Function items cannot be serialized as JSON")),
+        Item::Function(_) => {
+            return Err(XError::new(
+                "SERE0021",
+                "Function items cannot be serialized as JSON",
+            ))
+        }
     }
     Ok(())
 }
@@ -659,7 +772,12 @@ fn json_value(v: &[Item], p: &SerParams, out: &mut String, depth: usize) -> XRes
     match v.len() {
         0 => out.push_str("null"),
         1 => json_item(&v[0], p, out, depth)?,
-        _ => return Err(XError::new("SERE0023", "JSON serialization of a sequence of more than one item")),
+        _ => {
+            return Err(XError::new(
+                "SERE0023",
+                "JSON serialization of a sequence of more than one item",
+            ))
+        }
     }
     Ok(())
 }
@@ -690,19 +808,39 @@ fn adaptive_item(i: &Item, p: &SerParams, out: &mut String) -> XResult<()> {
                 } else {
                     let s = format!("{:e}", d);
                     let (m, e) = s.split_once('e').unwrap();
-                    let m = if m.contains('.') { m.to_string() } else { format!("{}.0", m) };
+                    let m = if m.contains('.') {
+                        m.to_string()
+                    } else {
+                        format!("{}.0", m)
+                    };
                     out.push_str(&format!("{}e{}", m, e));
                 }
             }
             Atomic::QName(q) => out.push_str(&format!("Q{{{}}}{}", q.ns_str(), q.local)),
-            _ => out.push_str(&format!("xs:{}(\"{}\")", a.type_of().local_name(), a.to_str())),
+            _ => out.push_str(&format!(
+                "xs:{}(\"{}\")",
+                a.type_of().local_name(),
+                a.to_str()
+            )),
         },
         Item::Node(n) => {
             if n.kind() == NodeKind::Attribute {
-                out.push_str(&format!("{}=\"{}\"", n.name().unwrap().lexical(), n.value()));
+                out.push_str(&format!(
+                    "{}=\"{}\"",
+                    n.name().unwrap().lexical(),
+                    n.value()
+                ));
             } else if n.kind() == NodeKind::Namespace {
                 let pfx = n.local_name();
-                out.push_str(&format!("xmlns{}=\"{}\"", if pfx.is_empty() { String::new() } else { format!(":{}", pfx) }, n.value()));
+                out.push_str(&format!(
+                    "xmlns{}=\"{}\"",
+                    if pfx.is_empty() {
+                        String::new()
+                    } else {
+                        format!(":{}", pfx)
+                    },
+                    n.value()
+                ));
             } else {
                 let mut np = p.clone();
                 np.method = Method::Xml;
@@ -758,6 +896,9 @@ fn adaptive_seq(v: &[Item], p: &SerParams, out: &mut String) -> XResult<()> {
 
 /// Serialize a node tree as XML without declaration (convenience).
 pub fn to_xml_string(n: &NodeRef) -> String {
-    let p = SerParams { omit_xml_declaration: true, ..Default::default() };
+    let p = SerParams {
+        omit_xml_declaration: true,
+        ..Default::default()
+    };
     serialize(&[Item::Node(n.clone())], &p).unwrap_or_default()
 }

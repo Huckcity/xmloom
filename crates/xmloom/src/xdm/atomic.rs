@@ -3,7 +3,7 @@
 use super::datetime::*;
 use super::decimal::Decimal;
 use crate::error::*;
-use crate::xml::parser::{is_name, is_ncname, is_name_char};
+use crate::xml::parser::{is_name, is_name_char, is_ncname};
 use crate::xml::tree::QName;
 use std::rc::Rc;
 
@@ -99,7 +99,10 @@ impl AT {
     }
     pub fn derives_from(self, base: AT) -> bool {
         if base == AT::Numeric {
-            return self.derives_from(AT::Decimal) || self == AT::Float || self == AT::Double || self == AT::Numeric;
+            return self.derives_from(AT::Decimal)
+                || self == AT::Float
+                || self == AT::Double
+                || self == AT::Numeric;
         }
         let mut t = Some(self);
         while let Some(x) = t {
@@ -258,10 +261,27 @@ impl AT {
     }
     /// Is this a type that may appear as an atomic type in a SequenceType
     pub fn is_atomic(self) -> bool {
-        !matches!(self, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES | AT::AnySimpleType | AT::AnyType | AT::Untyped_ | AT::Error)
+        !matches!(
+            self,
+            AT::NMTOKENS
+                | AT::IDREFS
+                | AT::ENTITIES
+                | AT::AnySimpleType
+                | AT::AnyType
+                | AT::Untyped_
+                | AT::Error
+        )
     }
     pub fn is_abstract(self) -> bool {
-        matches!(self, AT::AnyAtomic | AT::Notation | AT::Numeric | AT::AnySimpleType | AT::AnyType | AT::Untyped_)
+        matches!(
+            self,
+            AT::AnyAtomic
+                | AT::Notation
+                | AT::Numeric
+                | AT::AnySimpleType
+                | AT::AnyType
+                | AT::Untyped_
+        )
     }
     fn dt_kind(self) -> Option<DtKind> {
         Some(match self {
@@ -333,7 +353,10 @@ impl Atomic {
         }
     }
     pub fn is_numeric(&self) -> bool {
-        matches!(self, Atomic::Decimal(_) | Atomic::Integer(..) | Atomic::Float(_) | Atomic::Double(_))
+        matches!(
+            self,
+            Atomic::Decimal(_) | Atomic::Integer(..) | Atomic::Float(_) | Atomic::Double(_)
+        )
     }
     pub fn is_nan(&self) -> bool {
         match self {
@@ -383,7 +406,11 @@ pub fn format_double(d: f64) -> String {
         return if d > 0.0 { "INF".into() } else { "-INF".into() };
     }
     if d == 0.0 {
-        return if d.is_sign_negative() { "-0".into() } else { "0".into() };
+        return if d.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
     let a = d.abs();
     if (1e-6..1e6).contains(&a) {
@@ -401,7 +428,11 @@ pub fn format_float(f: f32) -> String {
         return if f > 0.0 { "INF".into() } else { "-INF".into() };
     }
     if f == 0.0 {
-        return if f.is_sign_negative() { "-0".into() } else { "0".into() };
+        return if f.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
     let a = f.abs();
     if (1e-6..1e6).contains(&a) {
@@ -412,7 +443,11 @@ pub fn format_float(f: f32) -> String {
 
 fn sci(s: &str) -> String {
     let (m, e) = s.split_once('e').unwrap();
-    let m = if m.contains('.') { m.to_string() } else { format!("{}.0", m) };
+    let m = if m.contains('.') {
+        m.to_string()
+    } else {
+        format!("{}.0", m)
+    };
     format!("{}E{}", m, e)
 }
 
@@ -420,11 +455,21 @@ pub fn base64_encode(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -486,7 +531,10 @@ pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
 }
 
 fn collapse(s: &str) -> String {
-    s.split([' ', '\t', '\n', '\r']).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ")
+    s.split([' ', '\t', '\n', '\r'])
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn ws_trim(s: &str) -> &str {
@@ -562,7 +610,11 @@ fn valid_float_lexical(t: &str) -> bool {
 pub fn parse_integer(s: &str) -> Option<i128> {
     let t = ws_trim(s);
     let b = t.as_bytes();
-    let start = if !b.is_empty() && (b[0] == b'+' || b[0] == b'-') { 1 } else { 0 };
+    let start = if !b.is_empty() && (b[0] == b'+' || b[0] == b'-') {
+        1
+    } else {
+        0
+    };
     if b.len() == start || !b[start..].iter().all(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -570,7 +622,11 @@ pub fn parse_integer(s: &str) -> Option<i128> {
     if digits.len() > 38 {
         return None;
     }
-    let v: i128 = if digits.is_empty() { 0 } else { digits.parse().ok()? };
+    let v: i128 = if digits.is_empty() {
+        0
+    } else {
+        digits.parse().ok()?
+    };
     Some(if b[0] == b'-' { -v } else { v })
 }
 
@@ -613,7 +669,12 @@ pub fn validate_string_subtype(s: &str, t: AT) -> bool {
     match t {
         String => true,
         NormalizedString => !s.contains(['\t', '\n', '\r']),
-        Token => !s.contains(['\t', '\n', '\r']) && !s.starts_with(' ') && !s.ends_with(' ') && !s.contains("  "),
+        Token => {
+            !s.contains(['\t', '\n', '\r'])
+                && !s.starts_with(' ')
+                && !s.ends_with(' ')
+                && !s.contains("  ")
+        }
         Language => is_language(s),
         NMTOKEN => !s.is_empty() && s.chars().all(is_name_char),
         Name => is_name(s),
@@ -626,14 +687,26 @@ pub fn validate_string_subtype(s: &str, t: AT) -> bool {
 pub type NsResolver<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub fn cast_err(v: &Atomic, t: AT) -> XError {
-    XError::new("FORG0001", format!("Cannot cast '{}' to xs:{}", v.to_string_owned(), t.local_name()))
+    XError::new(
+        "FORG0001",
+        format!(
+            "Cannot cast '{}' to xs:{}",
+            v.to_string_owned(),
+            t.local_name()
+        ),
+    )
 }
 
 /// Cast an atomic value from a string (lexical form) to the target type.
 pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
     use AT::*;
     let src = Atomic::str(s);
-    let bad = || -> XError { XError::new("FORG0001", format!("Invalid lexical value for xs:{}: '{}'", t.local_name(), s)) };
+    let bad = || -> XError {
+        XError::new(
+            "FORG0001",
+            format!("Invalid lexical value for xs:{}: '{}'", t.local_name(), s),
+        )
+    };
     Ok(match t {
         Untyped => Atomic::Untyped(Rc::from(s)),
         String => Atomic::String(Rc::from(s), String),
@@ -669,7 +742,12 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
         _ if t.is_integer() => {
             let v = parse_integer(s).ok_or_else(|| {
                 let tr = ws_trim(s);
-                if !tr.is_empty() && tr.trim_start_matches(['+', '-']).chars().all(|c| c.is_ascii_digit()) {
+                if !tr.is_empty()
+                    && tr
+                        .trim_start_matches(['+', '-'])
+                        .chars()
+                        .all(|c| c.is_ascii_digit())
+                {
                     XError::new("FOCA0003", "integer too large")
                 } else {
                     bad()
@@ -680,7 +758,9 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
             }
             Atomic::Integer(v, t)
         }
-        Duration | YearMonthDuration | DayTimeDuration => Atomic::Duration(parse_duration(s, t.dur_kind().unwrap()).ok_or_else(bad)?, t),
+        Duration | YearMonthDuration | DayTimeDuration => {
+            Atomic::Duration(parse_duration(s, t.dur_kind().unwrap()).ok_or_else(bad)?, t)
+        }
         DateTime | DateTimeStamp | Date | Time | GYearMonth | GYear | GMonthDay | GDay | GMonth => {
             let dt = parse_dt(s, t.dt_kind().unwrap()).ok_or_else(bad)?;
             if t == DateTimeStamp && dt.tz.is_none() {
@@ -693,7 +773,10 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
             if tr.len() % 2 != 0 || !tr.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(bad());
             }
-            let bytes: Vec<u8> = (0..tr.len()).step_by(2).map(|i| u8::from_str_radix(&tr[i..i + 2], 16).unwrap()).collect();
+            let bytes: Vec<u8> = (0..tr.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&tr[i..i + 2], 16).unwrap())
+                .collect();
             Atomic::HexBinary(Rc::from(bytes))
         }
         Base64Binary => Atomic::Base64Binary(Rc::from(base64_decode(s).ok_or_else(bad)?)),
@@ -711,7 +794,10 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
                 None => None,
             };
             if !p.is_empty() && uri.is_none() {
-                return Err(XError::new("FONS0004", format!("No namespace binding for prefix '{}'", p)));
+                return Err(XError::new(
+                    "FONS0004",
+                    format!("No namespace binding for prefix '{}'", p),
+                ));
             }
             let q = crate::xml::tree::QName::new(Some(p), uri.as_deref(), l);
             if t == Notation {
@@ -720,7 +806,20 @@ pub fn cast_from_string(s: &str, t: AT, ns: Option<NsResolver>) -> XResult<Atomi
                 Atomic::QName(q)
             }
         }
-        _ => return Err(XError::new("XPST0080", format!("Cannot cast to abstract type xs:{}", t.local_name()))).map(|x: Atomic| x).or_else(|e| if src.to_str().is_empty() { Err(e) } else { Err(e) }),
+        _ => {
+            return Err(XError::new(
+                "XPST0080",
+                format!("Cannot cast to abstract type xs:{}", t.local_name()),
+            ))
+            .map(|x: Atomic| x)
+            .or_else(|e| {
+                if src.to_str().is_empty() {
+                    Err(e)
+                } else {
+                    Err(e)
+                }
+            })
+        }
     })
 }
 
@@ -783,7 +882,10 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
             }
             return cast(v, Double, ns);
         }
-        return Err(XError::new("XPST0080", format!("Cannot cast to xs:{}", t.local_name())));
+        return Err(XError::new(
+            "XPST0080",
+            format!("Cannot cast to xs:{}", t.local_name()),
+        ));
     }
     // from string-like: parse lexical form
     match v {
@@ -799,35 +901,57 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
     }
     if t == String || t == Untyped {
         let s = v.to_str();
-        return Ok(if t == String { Atomic::String(s, String) } else { Atomic::Untyped(s) });
+        return Ok(if t == String {
+            Atomic::String(s, String)
+        } else {
+            Atomic::Untyped(s)
+        });
     }
     if t.derives_from(String) {
-        if matches!(v, Atomic::QName(_) | Atomic::Notation(_) | Atomic::AnyURI(_)) || true {
+        if matches!(
+            v,
+            Atomic::QName(_) | Atomic::Notation(_) | Atomic::AnyURI(_)
+        ) || true
+        {
             let s = v.to_string_owned();
             return cast_from_string(&s, t, ns).map_err(|e| if e.is("FORG0001") { e } else { e });
         }
     }
-    let x = |e: &str| -> XError { XError::new("XPTY0004", format!("Cannot cast xs:{} to xs:{}{}", st.local_name(), t.local_name(), e)) };
+    let x = |e: &str| -> XError {
+        XError::new(
+            "XPTY0004",
+            format!(
+                "Cannot cast xs:{} to xs:{}{}",
+                st.local_name(),
+                t.local_name(),
+                e
+            ),
+        )
+    };
     let tp = t.primitive();
     match (v, tp) {
         (Atomic::AnyURI(s), AnyURI) => Ok(Atomic::AnyURI(s.clone())),
         // numeric conversions
-        (_, Float) if v.is_numeric() || matches!(v, Atomic::Boolean(_)) => Ok(Atomic::Float(match v {
-            Atomic::Boolean(b) => *b as i32 as f32,
-            Atomic::Double(d) => *d as f32,
-            Atomic::Decimal(d) => d.to_string().parse::<f32>().unwrap_or(f32::NAN),
-            Atomic::Integer(i, _) => *i as f32,
-            Atomic::Float(f) => *f,
-            _ => unreachable!(),
-        })),
-        (_, Double) if v.is_numeric() || matches!(v, Atomic::Boolean(_)) => Ok(Atomic::Double(match v {
-            Atomic::Boolean(b) => *b as i32 as f64,
-            Atomic::Float(f) => {
-                // exact float->double
-                *f as f64
-            }
-            other => other.to_f64(),
-        })),
+        (_, Float) if v.is_numeric() || matches!(v, Atomic::Boolean(_)) => {
+            Ok(Atomic::Float(match v {
+                Atomic::Boolean(b) => *b as i32 as f32,
+                Atomic::Double(d) => *d as f32,
+                Atomic::Decimal(d) => d.to_string().parse::<f32>().unwrap_or(f32::NAN),
+                Atomic::Integer(i, _) => *i as f32,
+                Atomic::Float(f) => *f,
+                _ => unreachable!(),
+            }))
+        }
+        (_, Double) if v.is_numeric() || matches!(v, Atomic::Boolean(_)) => {
+            Ok(Atomic::Double(match v {
+                Atomic::Boolean(b) => *b as i32 as f64,
+                Atomic::Float(f) => {
+                    // exact float->double
+                    *f as f64
+                }
+                other => other.to_f64(),
+            }))
+        }
         (_, Decimal) if v.is_numeric() || matches!(v, Atomic::Boolean(_)) => {
             let d = match v {
                 Atomic::Boolean(b) => super::decimal::Decimal::from_i128(*b as i128),
@@ -835,15 +959,23 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
                 Atomic::Decimal(d) => *d,
                 Atomic::Float(f) => {
                     if !f.is_finite() {
-                        return Err(XError::new("FOCA0002", "Cannot convert NaN or INF to xs:decimal"));
+                        return Err(XError::new(
+                            "FOCA0002",
+                            "Cannot convert NaN or INF to xs:decimal",
+                        ));
                     }
-                    super::decimal::Decimal::from_f32(*f).ok_or_else(|| XError::new("FOCA0001", "decimal overflow"))?
+                    super::decimal::Decimal::from_f32(*f)
+                        .ok_or_else(|| XError::new("FOCA0001", "decimal overflow"))?
                 }
                 Atomic::Double(f) => {
                     if !f.is_finite() {
-                        return Err(XError::new("FOCA0002", "Cannot convert NaN or INF to xs:decimal"));
+                        return Err(XError::new(
+                            "FOCA0002",
+                            "Cannot convert NaN or INF to xs:decimal",
+                        ));
                     }
-                    super::decimal::Decimal::from_f64(*f).ok_or_else(|| XError::new("FOCA0001", "decimal overflow"))?
+                    super::decimal::Decimal::from_f64(*f)
+                        .ok_or_else(|| XError::new("FOCA0001", "decimal overflow"))?
                 }
                 _ => unreachable!(),
             };
@@ -865,8 +997,14 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
         })),
         (Atomic::Duration(d, _), Duration) => {
             let r = match t {
-                YearMonthDuration => super::datetime::Duration { months: d.months, secs: super::decimal::Decimal::ZERO },
-                DayTimeDuration => super::datetime::Duration { months: 0, secs: d.secs },
+                YearMonthDuration => super::datetime::Duration {
+                    months: d.months,
+                    secs: super::decimal::Decimal::ZERO,
+                },
+                DayTimeDuration => super::datetime::Duration {
+                    months: 0,
+                    secs: d.secs,
+                },
                 _ => *d,
             };
             Ok(Atomic::Duration(r, t))
@@ -874,7 +1012,12 @@ pub fn cast(v: &Atomic, t: AT, ns: Option<NsResolver>) -> XResult<Atomic> {
         (Atomic::DateTime(dt, from), _) if t.dt_kind().is_some() => {
             let ok = match (from.primitive(), t) {
                 (DateTime, _) => true,
-                (Date, DateTime) | (Date, GYearMonth) | (Date, GYear) | (Date, GMonthDay) | (Date, GDay) | (Date, GMonth) => true,
+                (Date, DateTime)
+                | (Date, GYearMonth)
+                | (Date, GYear)
+                | (Date, GMonthDay)
+                | (Date, GDay)
+                | (Date, GMonth) => true,
                 _ => false,
             };
             if !ok {

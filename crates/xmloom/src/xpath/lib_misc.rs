@@ -21,7 +21,8 @@ pub fn resolve_against_base(c: &Ctx, uri: &str) -> XResult<String> {
         return Ok(uri.to_string());
     }
     match &c.static_base_uri() {
-        Some(b) => crate::uri::resolve(uri, b).ok_or_else(|| XError::new("FODC0005", format!("Cannot resolve '{}'", uri))),
+        Some(b) => crate::uri::resolve(uri, b)
+            .ok_or_else(|| XError::new("FODC0005", format!("Cannot resolve '{}'", uri))),
         None => Ok(uri.to_string()),
     }
 }
@@ -37,191 +38,334 @@ pub fn load_doc(c: &Ctx, uri: &str) -> XResult<Rc<Document>> {
         return Ok(d);
     }
     if !c.env.allow_file_access {
-        return Err(XError::new("FODC0002", format!("Cannot retrieve document '{}'", uri)));
+        return Err(XError::new(
+            "FODC0002",
+            format!("Cannot retrieve document '{}'", uri),
+        ));
     }
-    let path = crate::uri::to_file_path(&abs).ok_or_else(|| XError::new("FODC0002", format!("Cannot retrieve document '{}'", abs)))?;
-    let bytes = std::fs::read(&path).map_err(|e| XError::new("FODC0002", format!("Cannot read '{}': {}", abs, e)))?;
+    let path = crate::uri::to_file_path(&abs)
+        .ok_or_else(|| XError::new("FODC0002", format!("Cannot retrieve document '{}'", abs)))?;
+    let bytes = std::fs::read(&path)
+        .map_err(|e| XError::new("FODC0002", format!("Cannot read '{}': {}", abs, e)))?;
     let text = crate::xml::parser::decode_bytes(&bytes).map_err(|e| XError::new("FODC0002", e))?;
-    let opts = ParseOptions { base_uri: Some(abs.clone()), load_external: true, namespaces: true, ..Default::default() };
-    let d = parse_document(&text, &opts).map_err(|e| XError::new("FODC0002", format!("{}: {}", abs, e)))?;
+    let opts = ParseOptions {
+        base_uri: Some(abs.clone()),
+        load_external: true,
+        namespaces: true,
+        ..Default::default()
+    };
+    let d = parse_document(&text, &opts)
+        .map_err(|e| XError::new("FODC0002", format!("{}: {}", abs, e)))?;
     c.env.docs.borrow_mut().insert(abs, d.clone());
     Ok(d)
 }
 
 pub fn load_text(c: &Ctx, uri: &str, encoding: Option<&str>) -> XResult<String> {
     if uri.contains('#') {
-        return Err(XError::new("FOUT1170", "Fragment identifier in unparsed-text URI"));
+        return Err(XError::new(
+            "FOUT1170",
+            "Fragment identifier in unparsed-text URI",
+        ));
     }
     let abs = resolve_against_base(c, uri).map_err(|_| XError::new("FOUT1170", "Invalid URI"))?;
     if let Some(r) = c.env.resolver.resolve_text(&abs) {
         return r;
     }
     if !c.env.allow_file_access {
-        return Err(XError::new("FOUT1170", format!("Cannot retrieve '{}'", uri)));
+        return Err(XError::new(
+            "FOUT1170",
+            format!("Cannot retrieve '{}'", uri),
+        ));
     }
-    let path = crate::uri::to_file_path(&abs).ok_or_else(|| XError::new("FOUT1170", format!("Cannot retrieve '{}'", abs)))?;
-    let bytes = std::fs::read(&path).map_err(|e| XError::new("FOUT1170", format!("Cannot read '{}': {}", abs, e)))?;
+    let path = crate::uri::to_file_path(&abs)
+        .ok_or_else(|| XError::new("FOUT1170", format!("Cannot retrieve '{}'", abs)))?;
+    let bytes = std::fs::read(&path)
+        .map_err(|e| XError::new("FOUT1170", format!("Cannot read '{}': {}", abs, e)))?;
     decode_text(&bytes, encoding)
 }
 
 pub fn decode_text(bytes: &[u8], encoding: Option<&str>) -> XResult<String> {
     let enc = encoding.map(|e| e.to_lowercase());
-    let s = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) || bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+    let s = if bytes.starts_with(&[0xEF, 0xBB, 0xBF])
+        || bytes.starts_with(&[0xFF, 0xFE])
+        || bytes.starts_with(&[0xFE, 0xFF])
+    {
         crate::xml::parser::decode_bytes(bytes).map_err(|e| XError::new("FOUT1190", e))?
     } else {
         match enc.as_deref() {
             Some("iso-8859-1") | Some("latin1") => bytes.iter().map(|&b| b as char).collect(),
             Some("utf-16") | Some("utf-16le") => {
-                let u: Vec<u16> = bytes.chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+                let u: Vec<u16> = bytes
+                    .chunks(2)
+                    .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+                    .collect();
                 String::from_utf16(&u).map_err(|e| XError::new("FOUT1190", e.to_string()))?
             }
-            Some("utf-8") | Some("utf8") | None => String::from_utf8(bytes.to_vec()).map_err(|_| XError::new("FOUT1190", "Invalid UTF-8 in unparsed text"))?,
-            Some(other) => return Err(XError::new("FOUT1190", format!("Unsupported encoding '{}'", other))),
+            Some("utf-8") | Some("utf8") | None => String::from_utf8(bytes.to_vec())
+                .map_err(|_| XError::new("FOUT1190", "Invalid UTF-8 in unparsed text"))?,
+            Some(other) => {
+                return Err(XError::new(
+                    "FOUT1190",
+                    format!("Unsupported encoding '{}'", other),
+                ))
+            }
         }
     };
     for ch in s.chars() {
         if !crate::xml::parser::is_xml_char(ch, false) {
-            return Err(XError::new("FOUT1190", format!("Unparsed text contains non-XML character U+{:04X}", ch as u32)));
+            return Err(XError::new(
+                "FOUT1190",
+                format!(
+                    "Unparsed text contains non-XML character U+{:04X}",
+                    ch as u32
+                ),
+            ));
         }
     }
     Ok(s.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
 pub fn register(r: &mut Reg) {
-    r.f("fn:doc($uri as xs:string?) as document-node()?", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => Ok(vec![Item::Node(load_doc(c, &u)?.root())]),
-        None => none(),
-    });
-    r.f("fn:doc-available($uri as xs:string?) as xs:boolean", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => b(load_doc(c, &u).is_ok()),
-        None => b(false),
-    });
+    r.f(
+        "fn:doc($uri as xs:string?) as document-node()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => Ok(vec![Item::Node(load_doc(c, &u)?.root())]),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:doc-available($uri as xs:string?) as xs:boolean",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => b(load_doc(c, &u).is_ok()),
+            None => b(false),
+        },
+    );
     r.f("fn:collection() as item()*", |c, _| collection(c, None));
     r.f("fn:collection($uri as xs:string?) as item()*", |c, a| {
         let u = arg_opt_str(a, 0);
         collection(c, u.as_deref())
     });
-    r.f("fn:uri-collection() as xs:anyURI*", |c, _| uri_collection(c, None));
-    r.f("fn:uri-collection($uri as xs:string?) as xs:anyURI*", |c, a| {
-        let u = arg_opt_str(a, 0);
-        uri_collection(c, u.as_deref())
+    r.f("fn:uri-collection() as xs:anyURI*", |c, _| {
+        uri_collection(c, None)
     });
-    r.f("fn:unparsed-text($uri as xs:string?) as xs:string?", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => s(load_text(c, &u, None)?),
-        None => none(),
-    });
-    r.f("fn:unparsed-text($uri as xs:string?, $enc as xs:string) as xs:string?", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => s(load_text(c, &u, Some(&arg_str(a, 1)))?),
-        None => none(),
-    });
-    r.f("fn:unparsed-text-lines($uri as xs:string?) as xs:string*", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => Ok(lines(&load_text(c, &u, None)?)),
-        None => none(),
-    });
-    r.f("fn:unparsed-text-lines($uri as xs:string?, $enc as xs:string) as xs:string*", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => Ok(lines(&load_text(c, &u, Some(&arg_str(a, 1)))?)),
-        None => none(),
-    });
-    r.f("fn:unparsed-text-available($uri as xs:string?) as xs:boolean", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => b(load_text(c, &u, None).is_ok()),
-        None => b(false),
-    });
-    r.f("fn:unparsed-text-available($uri as xs:string?, $enc as xs:string) as xs:boolean", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => b(load_text(c, &u, Some(&arg_str(a, 1))).is_ok()),
-        None => b(false),
-    });
-    r.f("fn:environment-variable($name as xs:string) as xs:string?", |c, a| {
-        let n = arg_str(a, 0);
-        Ok(c.env.env_vars.iter().find(|(k, _)| **k == *n).map(|(_, v)| Item::str(v)).into_iter().collect())
-    });
-    r.f("fn:available-environment-variables() as xs:string*", |c, _| Ok(c.env.env_vars.iter().map(|(k, _)| Item::str(k)).collect()));
-    r.f("fn:parse-xml($s as xs:string?) as document-node(element(*))?", |c, a| {
-        let t = match arg_opt_str(a, 0) {
-            Some(t) => t,
-            None => return none(),
-        };
-        let opts = ParseOptions { base_uri: c.static_base_uri(), namespaces: true, ..Default::default() };
-        let d = parse_document(&t, &opts).map_err(|e| XError::new("FODC0006", format!("parse-xml: {}", e)))?;
-        *d.uri.borrow_mut() = None;
-        Ok(vec![Item::Node(d.root())])
-    });
-    r.f("fn:parse-xml-fragment($s as xs:string?) as document-node()?", |c, a| {
-        let t = match arg_opt_str(a, 0) {
-            Some(t) => t,
-            None => return none(),
-        };
-        let opts = ParseOptions { base_uri: c.static_base_uri(), namespaces: true, fragment: true, ..Default::default() };
-        let d = parse_document(&t, &opts).map_err(|e| XError::new("FODC0006", format!("parse-xml-fragment: {}", e)))?;
-        *d.uri.borrow_mut() = None;
-        Ok(vec![Item::Node(d.root())])
-    });
+    r.f(
+        "fn:uri-collection($uri as xs:string?) as xs:anyURI*",
+        |c, a| {
+            let u = arg_opt_str(a, 0);
+            uri_collection(c, u.as_deref())
+        },
+    );
+    r.f(
+        "fn:unparsed-text($uri as xs:string?) as xs:string?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => s(load_text(c, &u, None)?),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:unparsed-text($uri as xs:string?, $enc as xs:string) as xs:string?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => s(load_text(c, &u, Some(&arg_str(a, 1)))?),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:unparsed-text-lines($uri as xs:string?) as xs:string*",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => Ok(lines(&load_text(c, &u, None)?)),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:unparsed-text-lines($uri as xs:string?, $enc as xs:string) as xs:string*",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => Ok(lines(&load_text(c, &u, Some(&arg_str(a, 1)))?)),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:unparsed-text-available($uri as xs:string?) as xs:boolean",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => b(load_text(c, &u, None).is_ok()),
+            None => b(false),
+        },
+    );
+    r.f(
+        "fn:unparsed-text-available($uri as xs:string?, $enc as xs:string) as xs:boolean",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => b(load_text(c, &u, Some(&arg_str(a, 1))).is_ok()),
+            None => b(false),
+        },
+    );
+    r.f(
+        "fn:environment-variable($name as xs:string) as xs:string?",
+        |c, a| {
+            let n = arg_str(a, 0);
+            Ok(c.env
+                .env_vars
+                .iter()
+                .find(|(k, _)| **k == *n)
+                .map(|(_, v)| Item::str(v))
+                .into_iter()
+                .collect())
+        },
+    );
+    r.f(
+        "fn:available-environment-variables() as xs:string*",
+        |c, _| Ok(c.env.env_vars.iter().map(|(k, _)| Item::str(k)).collect()),
+    );
+    r.f(
+        "fn:parse-xml($s as xs:string?) as document-node(element(*))?",
+        |c, a| {
+            let t = match arg_opt_str(a, 0) {
+                Some(t) => t,
+                None => return none(),
+            };
+            let opts = ParseOptions {
+                base_uri: c.static_base_uri(),
+                namespaces: true,
+                ..Default::default()
+            };
+            let d = parse_document(&t, &opts)
+                .map_err(|e| XError::new("FODC0006", format!("parse-xml: {}", e)))?;
+            *d.uri.borrow_mut() = None;
+            Ok(vec![Item::Node(d.root())])
+        },
+    );
+    r.f(
+        "fn:parse-xml-fragment($s as xs:string?) as document-node()?",
+        |c, a| {
+            let t = match arg_opt_str(a, 0) {
+                Some(t) => t,
+                None => return none(),
+            };
+            let opts = ParseOptions {
+                base_uri: c.static_base_uri(),
+                namespaces: true,
+                fragment: true,
+                ..Default::default()
+            };
+            let d = parse_document(&t, &opts)
+                .map_err(|e| XError::new("FODC0006", format!("parse-xml-fragment: {}", e)))?;
+            *d.uri.borrow_mut() = None;
+            Ok(vec![Item::Node(d.root())])
+        },
+    );
     r.f("fn:serialize($a as item()*) as xs:string", |_, a| {
-        let p = SerParams { omit_xml_declaration: true, ..Default::default() };
-        s(serialize(&a[0], &p)?)
-    });
-    r.f("fn:serialize($a as item()*, $params as item()?) as xs:string", |c, a| {
-        let p = ser_params(c, a[1].first())?;
-        s(serialize(&a[0], &p)?)
-    });
-    r.f("fn:parse-json($s as xs:string?) as item()?", |c, a| match arg_opt_str(a, 0) {
-        Some(t) => parse_json(c, &t, None),
-        None => none(),
-    });
-    r.f("fn:parse-json($s as xs:string?, $o as map(*)) as item()?", |c, a| match arg_opt_str(a, 0) {
-        Some(t) => parse_json(c, &t, Some(&a[1][0])),
-        None => none(),
-    });
-    r.f("fn:json-doc($u as xs:string?) as item()?", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => {
-            let t = load_text(c, &u, None)?;
-            parse_json(c, &t, None)
-        }
-        None => none(),
-    });
-    r.f("fn:json-doc($u as xs:string?, $o as map(*)) as item()?", |c, a| match arg_opt_str(a, 0) {
-        Some(u) => {
-            let t = load_text(c, &u, None)?;
-            parse_json(c, &t, Some(&a[1][0]))
-        }
-        None => none(),
-    });
-    r.f("fn:json-to-xml($s as xs:string?) as document-node()?", |c, a| match arg_opt_str(a, 0) {
-        Some(t) => json_to_xml(c, &t, None),
-        None => none(),
-    });
-    r.f("fn:json-to-xml($s as xs:string?, $o as map(*)) as document-node()?", |c, a| match arg_opt_str(a, 0) {
-        Some(t) => json_to_xml(c, &t, Some(&a[1][0])),
-        None => none(),
-    });
-    r.f("fn:xml-to-json($n as node()?) as xs:string?", |_, a| match a[0].first() {
-        Some(Item::Node(n)) => s(xml_to_json(n, false)?),
-        _ => none(),
-    });
-    r.f("fn:xml-to-json($n as node()?, $o as map(*)) as xs:string?", |_, a| {
-        let indent = match &a[1][0] {
-            Item::Map(m) => matches!(m.get(&Atomic::str("indent")).and_then(|v| v.first().cloned()), Some(Item::Atomic(Atomic::Boolean(true)))),
-            _ => false,
+        let p = SerParams {
+            omit_xml_declaration: true,
+            ..Default::default()
         };
-        match a[0].first() {
-            Some(Item::Node(n)) => s(xml_to_json(n, indent)?),
-            _ => none(),
-        }
+        s(serialize(&a[0], &p)?)
     });
-    r.f("fn:random-number-generator() as map(xs:string, item())", |c, _| rng(c, 42));
-    r.f("fn:random-number-generator($seed as xs:anyAtomicType?) as map(xs:string, item())", |c, a| {
-        let seed = arg_atomic(a, 0).map(|x| {
-            let s = x.to_str();
-            let mut h: u64 = 1469598103934665603;
-            for b in s.bytes() {
-                h = (h ^ b as u64).wrapping_mul(1099511628211);
+    r.f(
+        "fn:serialize($a as item()*, $params as item()?) as xs:string",
+        |c, a| {
+            let p = ser_params(c, a[1].first())?;
+            s(serialize(&a[0], &p)?)
+        },
+    );
+    r.f(
+        "fn:parse-json($s as xs:string?) as item()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(t) => parse_json(c, &t, None),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:parse-json($s as xs:string?, $o as map(*)) as item()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(t) => parse_json(c, &t, Some(&a[1][0])),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:json-doc($u as xs:string?) as item()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => {
+                let t = load_text(c, &u, None)?;
+                parse_json(c, &t, None)
             }
-            h
-        });
-        rng(c, seed.unwrap_or(42))
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:json-doc($u as xs:string?, $o as map(*)) as item()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(u) => {
+                let t = load_text(c, &u, None)?;
+                parse_json(c, &t, Some(&a[1][0]))
+            }
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:json-to-xml($s as xs:string?) as document-node()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(t) => json_to_xml(c, &t, None),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:json-to-xml($s as xs:string?, $o as map(*)) as document-node()?",
+        |c, a| match arg_opt_str(a, 0) {
+            Some(t) => json_to_xml(c, &t, Some(&a[1][0])),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:xml-to-json($n as node()?) as xs:string?",
+        |_, a| match a[0].first() {
+            Some(Item::Node(n)) => s(xml_to_json(n, false)?),
+            _ => none(),
+        },
+    );
+    r.f(
+        "fn:xml-to-json($n as node()?, $o as map(*)) as xs:string?",
+        |_, a| {
+            let indent = match &a[1][0] {
+                Item::Map(m) => matches!(
+                    m.get(&Atomic::str("indent"))
+                        .and_then(|v| v.first().cloned()),
+                    Some(Item::Atomic(Atomic::Boolean(true)))
+                ),
+                _ => false,
+            };
+            match a[0].first() {
+                Some(Item::Node(n)) => s(xml_to_json(n, indent)?),
+                _ => none(),
+            }
+        },
+    );
+    r.f(
+        "fn:random-number-generator() as map(xs:string, item())",
+        |c, _| rng(c, 42),
+    );
+    r.f(
+        "fn:random-number-generator($seed as xs:anyAtomicType?) as map(xs:string, item())",
+        |c, a| {
+            let seed = arg_atomic(a, 0).map(|x| {
+                let s = x.to_str();
+                let mut h: u64 = 1469598103934665603;
+                for b in s.bytes() {
+                    h = (h ^ b as u64).wrapping_mul(1099511628211);
+                }
+                h
+            });
+            rng(c, seed.unwrap_or(42))
+        },
+    );
+    r.f(
+        "fn:load-xquery-module($m as xs:string) as map(*)",
+        |_, _| Err(XError::new("FOQM0006", "XQuery modules are not supported")),
+    );
+    r.f(
+        "fn:load-xquery-module($m as xs:string, $o as map(*)) as map(*)",
+        |_, _| Err(XError::new("FOQM0006", "XQuery modules are not supported")),
+    );
+    r.f("fn:transform($o as map(*)) as map(*)", |c, a| {
+        crate::xslt::exec::fn_transform(c, &a[0][0])
     });
-    r.f("fn:load-xquery-module($m as xs:string) as map(*)", |_, _| Err(XError::new("FOQM0006", "XQuery modules are not supported")));
-    r.f("fn:load-xquery-module($m as xs:string, $o as map(*)) as map(*)", |_, _| Err(XError::new("FOQM0006", "XQuery modules are not supported")));
-    r.f("fn:transform($o as map(*)) as map(*)", |c, a| crate::xslt::exec::fn_transform(c, &a[0][0]));
 }
 
 fn lines(t: &str) -> Seq {
@@ -234,7 +378,10 @@ fn lines(t: &str) -> Seq {
 
 fn collection(c: &Ctx, uri: Option<&str>) -> XResult<Seq> {
     let abs = match uri {
-        Some(u) => Some(resolve_against_base(c, u).map_err(|_| XError::new("FODC0004", "Invalid collection URI"))?),
+        Some(u) => Some(
+            resolve_against_base(c, u)
+                .map_err(|_| XError::new("FODC0004", "Invalid collection URI"))?,
+        ),
         None => None,
     };
     if let Some(r) = c.env.resolver.resolve_collection(abs.as_deref()) {
@@ -245,7 +392,10 @@ fn collection(c: &Ctx, uri: Option<&str>) -> XResult<Seq> {
         if let Some(p) = crate::uri::to_file_path(a) {
             if p.is_dir() {
                 let mut out = vec![];
-                let mut entries: Vec<_> = std::fs::read_dir(&p).map_err(|e| XError::new("FODC0002", e.to_string()))?.filter_map(|e| e.ok()).collect();
+                let mut entries: Vec<_> = std::fs::read_dir(&p)
+                    .map_err(|e| XError::new("FODC0002", e.to_string()))?
+                    .filter_map(|e| e.ok())
+                    .collect();
                 entries.sort_by_key(|e| e.path());
                 for e in entries {
                     let path = e.path();
@@ -258,18 +408,27 @@ fn collection(c: &Ctx, uri: Option<&str>) -> XResult<Seq> {
             }
         }
     }
-    Err(XError::new("FODC0002", format!("Collection '{}' not available", abs.unwrap_or_default())))
+    Err(XError::new(
+        "FODC0002",
+        format!("Collection '{}' not available", abs.unwrap_or_default()),
+    ))
 }
 
 fn uri_collection(c: &Ctx, uri: Option<&str>) -> XResult<Seq> {
     let docs = collection(c, uri)?;
-    Ok(docs.iter().filter_map(|d| d.as_node().and_then(|n| n.document_uri())).map(|u| Item::Atomic(Atomic::AnyURI(u))).collect())
+    Ok(docs
+        .iter()
+        .filter_map(|d| d.as_node().and_then(|n| n.document_uri()))
+        .map(|u| Item::Atomic(Atomic::AnyURI(u)))
+        .collect())
 }
 
 fn rng(_c: &Ctx, seed: u64) -> XResult<Seq> {
     // deterministic xorshift-based generator
     fn make(seed: u64) -> Item {
-        let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut x = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         x ^= x >> 33;
         let num = (x >> 11) as f64 / (1u64 << 53) as f64;
         let mut m = XMap::new();
@@ -277,43 +436,72 @@ fn rng(_c: &Ctx, seed: u64) -> XResult<Seq> {
         let next_seed = x;
         let next = Rc::new(super::func::Function {
             kind: super::func::FnKind::Partial(
-                Item::Function(Rc::new(super::func::Function::builtin(super::func::lookup_builtin(&QName::new(None, Some(FN_NS), "random-number-generator"), 1).unwrap(), 1, None))),
+                Item::Function(Rc::new(super::func::Function::builtin(
+                    super::func::lookup_builtin(
+                        &QName::new(None, Some(FN_NS), "random-number-generator"),
+                        1,
+                    )
+                    .unwrap(),
+                    1,
+                    None,
+                ))),
                 vec![Some(vec![Item::int(next_seed as i128)])],
             ),
             name: None,
             arity: 0,
-            sig: Rc::new(crate::xdm::types::FuncType { params: vec![], ret: crate::xdm::types::SeqType::any() }),
+            sig: Rc::new(crate::xdm::types::FuncType {
+                params: vec![],
+                ret: crate::xdm::types::SeqType::any(),
+            }),
         });
         m.insert(Atomic::str("next"), vec![Item::Function(next)]);
-        let perm = super::func::lookup_builtin(&QName::new(None, Some("http://xmloom.dev/internal"), "permute"), 1).unwrap();
-        m.insert(Atomic::str("permute"), vec![Item::Function(Rc::new(super::func::Function::builtin(perm, 1, None)))]);
+        let perm = super::func::lookup_builtin(
+            &QName::new(None, Some("http://xmloom.dev/internal"), "permute"),
+            1,
+        )
+        .unwrap();
+        m.insert(
+            Atomic::str("permute"),
+            vec![Item::Function(Rc::new(super::func::Function::builtin(
+                perm, 1, None,
+            )))],
+        );
         Item::Map(Rc::new(m))
     }
     Ok(vec![make(seed)])
 }
 
 pub fn register_internal(r: &mut Reg) {
-    r.f("Q{http://xmloom.dev/fn}location($n as node()?) as xs:string", |_, a| match a[0].first() {
-        Some(Item::Node(n)) => s(crate::schematron::location_path(n)),
-        _ => s(String::new()),
-    });
-    r.f("Q{http://xmloom.dev/internal}permute($s as item()*) as item()*", |_, a| {
-        let mut v = a[0].clone();
-        let n = v.len();
-        let mut x: u64 = 0x9E3779B97F4A7C15 ^ n as u64;
-        for i in (1..n).rev() {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            let j = (x % (i as u64 + 1)) as usize;
-            v.swap(i, j);
-        }
-        Ok(v)
-    });
+    r.f(
+        "Q{http://xmloom.dev/fn}location($n as node()?) as xs:string",
+        |_, a| match a[0].first() {
+            Some(Item::Node(n)) => s(crate::schematron::location_path(n)),
+            _ => s(String::new()),
+        },
+    );
+    r.f(
+        "Q{http://xmloom.dev/internal}permute($s as item()*) as item()*",
+        |_, a| {
+            let mut v = a[0].clone();
+            let n = v.len();
+            let mut x: u64 = 0x9E3779B97F4A7C15 ^ n as u64;
+            for i in (1..n).rev() {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                let j = (x % (i as u64 + 1)) as usize;
+                v.swap(i, j);
+            }
+            Ok(v)
+        },
+    );
 }
 
 pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
-    let mut sp = SerParams { omit_xml_declaration: true, ..Default::default() };
+    let mut sp = SerParams {
+        omit_xml_declaration: true,
+        ..Default::default()
+    };
     let p = match p {
         None => return Ok(sp),
         Some(p) => p,
@@ -326,20 +514,28 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
                     match v.as_slice() {
                         [] => Ok(None),
                         [Item::Atomic(a)] => Ok(Some(a.to_str().to_string())),
-                        _ => Err(XError::new("XPTY0004", format!("Invalid value for serialization parameter '{}'", key))),
+                        _ => Err(XError::new(
+                            "XPTY0004",
+                            format!("Invalid value for serialization parameter '{}'", key),
+                        )),
                     }
                 };
                 let one_bool = || -> XResult<Option<bool>> {
                     match v.as_slice() {
                         [] => Ok(None),
                         [Item::Atomic(Atomic::Boolean(b))] => Ok(Some(*b)),
-                        _ => Err(XError::new("XPTY0004", format!("Serialization parameter '{}' must be a boolean", key))),
+                        _ => Err(XError::new(
+                            "XPTY0004",
+                            format!("Serialization parameter '{}' must be a boolean", key),
+                        )),
                     }
                 };
                 match &*key {
                     "method" => {
                         if let Some(s) = one_str()? {
-                            sp.method = method_from_str(&s).ok_or_else(|| XError::new("SEPM0017", format!("Unknown method '{}'", s)))?;
+                            sp.method = method_from_str(&s).ok_or_else(|| {
+                                XError::new("SEPM0017", format!("Unknown method '{}'", s))
+                            })?;
                         }
                     }
                     "indent" => sp.indent = one_bool()?.unwrap_or(false),
@@ -354,9 +550,13 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
                         }
                     }
                     "include-content-type" => sp.include_content_type = one_bool()?.unwrap_or(true),
-                    "escape-uri-attributes" => sp.escape_uri_attributes = one_bool()?.unwrap_or(true),
+                    "escape-uri-attributes" => {
+                        sp.escape_uri_attributes = one_bool()?.unwrap_or(true)
+                    }
                     "undeclare-prefixes" => sp.undeclare_prefixes = one_bool()?.unwrap_or(false),
-                    "allow-duplicate-names" => sp.allow_duplicate_names = one_bool()?.unwrap_or(false),
+                    "allow-duplicate-names" => {
+                        sp.allow_duplicate_names = one_bool()?.unwrap_or(false)
+                    }
                     "byte-order-mark" => sp.byte_order_mark = one_bool()?.unwrap_or(false),
                     "media-type" => sp.media_type = one_str()?,
                     "normalization-form" => sp.normalization_form = one_str()?,
@@ -364,8 +564,15 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
                     "standalone" => {
                         sp.standalone = match v.as_slice() {
                             [] => None,
-                            [Item::Atomic(Atomic::Boolean(b))] => Some(if *b { "yes".into() } else { "no".into() }),
-                            _ => return Err(XError::new("XPTY0004", "standalone must be a boolean or empty")),
+                            [Item::Atomic(Atomic::Boolean(b))] => {
+                                Some(if *b { "yes".into() } else { "no".into() })
+                            }
+                            _ => {
+                                return Err(XError::new(
+                                    "XPTY0004",
+                                    "standalone must be a boolean or empty",
+                                ))
+                            }
                         }
                     }
                     "json-node-output-method" => {
@@ -378,7 +585,12 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
                         for i in v {
                             match i {
                                 Item::Atomic(Atomic::QName(q)) => qs.push(q.clone()),
-                                _ => return Err(XError::new("XPTY0004", format!("{} must be a sequence of QNames", key))),
+                                _ => {
+                                    return Err(XError::new(
+                                        "XPTY0004",
+                                        format!("{} must be a sequence of QNames", key),
+                                    ))
+                                }
                             }
                         }
                         if &*key == "cdata-section-elements" {
@@ -392,18 +604,34 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
                             for (ck, cv) in &cm.entries {
                                 let ks = ck.to_str();
                                 let mut chars = ks.chars();
-                                let ch = chars.next().ok_or_else(|| XError::new("SEPM0016", "character map key must be a single character"))?;
+                                let ch = chars.next().ok_or_else(|| {
+                                    XError::new(
+                                        "SEPM0016",
+                                        "character map key must be a single character",
+                                    )
+                                })?;
                                 if chars.next().is_some() {
-                                    return Err(XError::new("SEPM0016", "character map key must be a single character"));
+                                    return Err(XError::new(
+                                        "SEPM0016",
+                                        "character map key must be a single character",
+                                    ));
                                 }
                                 let rv = match cv.as_slice() {
                                     [Item::Atomic(a)] => a.to_str().to_string(),
-                                    _ => return Err(XError::new("XPTY0004", "character map value must be a string")),
+                                    _ => {
+                                        return Err(XError::new(
+                                            "XPTY0004",
+                                            "character map value must be a string",
+                                        ))
+                                    }
                                 };
                                 sp.character_map.insert(ch, rv);
                             }
                         } else {
-                            return Err(XError::new("XPTY0004", "use-character-maps must be a map"));
+                            return Err(XError::new(
+                                "XPTY0004",
+                                "use-character-maps must be a map",
+                            ));
                         }
                     }
                     _ => {}
@@ -422,13 +650,28 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
 
 /// Parse an output:serialization-parameters element (or document) into SerParams.
 pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
-    let mut sp = SerParams { omit_xml_declaration: true, ..Default::default() };
+    let mut sp = SerParams {
+        omit_xml_declaration: true,
+        ..Default::default()
+    };
     {
         {
-            let root = if n.kind() == NodeKind::Document { n.children().find(|c| c.kind() == NodeKind::Element) } else { Some(n.clone()) };
-            let root = root.ok_or_else(|| XError::new("XPTY0004", "Invalid serialization parameters"))?;
-            if !root.name().map(|q| q.is(OUTPUT_NS, "serialization-parameters")).unwrap_or(false) {
-                return Err(XError::new("XPTY0004", "Serialization parameters element must be output:serialization-parameters"));
+            let root = if n.kind() == NodeKind::Document {
+                n.children().find(|c| c.kind() == NodeKind::Element)
+            } else {
+                Some(n.clone())
+            };
+            let root =
+                root.ok_or_else(|| XError::new("XPTY0004", "Invalid serialization parameters"))?;
+            if !root
+                .name()
+                .map(|q| q.is(OUTPUT_NS, "serialization-parameters"))
+                .unwrap_or(false)
+            {
+                return Err(XError::new(
+                    "XPTY0004",
+                    "Serialization parameters element must be output:serialization-parameters",
+                ));
             }
             let mut seen = std::collections::HashSet::new();
             for ch in root.children() {
@@ -440,34 +683,50 @@ pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
                     continue;
                 }
                 if !seen.insert(q.local.to_string()) {
-                    return Err(XError::new("SEPM0019", format!("Duplicate serialization parameter '{}'", q.local)));
+                    return Err(XError::new(
+                        "SEPM0019",
+                        format!("Duplicate serialization parameter '{}'", q.local),
+                    ));
                 }
                 let val = ch.attr_value("value").map(|v| v.trim().to_string());
                 let yes = |v: &Option<String>| -> XResult<bool> {
                     match v.as_deref() {
                         Some("yes") | Some("true") | Some("1") => Ok(true),
                         Some("no") | Some("false") | Some("0") => Ok(false),
-                        _ => Err(XError::new("SEPM0017", format!("Invalid value for {}", q.local))),
+                        _ => Err(XError::new(
+                            "SEPM0017",
+                            format!("Invalid value for {}", q.local),
+                        )),
                     }
                 };
                 match &*q.local {
                     "method" => {
                         let v = val.clone().unwrap_or_default();
-                        sp.method = method_from_str(&v).ok_or_else(|| XError::new("SEPM0017", format!("Unknown method '{}'", v)))?;
+                        sp.method = method_from_str(&v).ok_or_else(|| {
+                            XError::new("SEPM0017", format!("Unknown method '{}'", v))
+                        })?;
                     }
                     "indent" => sp.indent = yes(&val)?,
                     "omit-xml-declaration" => sp.omit_xml_declaration = yes(&val)?,
-                    "item-separator" => sp.item_separator = ch.attr_value("value").map(|v| v.to_string()),
+                    "item-separator" => {
+                        sp.item_separator = ch.attr_value("value").map(|v| v.to_string())
+                    }
                     "doctype-public" => sp.doctype_public = val.clone(),
                     "doctype-system" => sp.doctype_system = val.clone(),
                     "encoding" => sp.encoding = val.clone().unwrap_or_default(),
-                    "html-version" => sp.html_version = val.as_deref().and_then(|v| v.parse().ok()).unwrap_or(5.0),
+                    "html-version" => {
+                        sp.html_version = val.as_deref().and_then(|v| v.parse().ok()).unwrap_or(5.0)
+                    }
                     "standalone" => {
                         sp.standalone = match val.as_deref() {
                             Some("omit") => None,
                             Some(x) => {
                                 yes(&val)?;
-                                Some(if matches!(x, "yes" | "true" | "1") { "yes".into() } else { "no".into() })
+                                Some(if matches!(x, "yes" | "true" | "1") {
+                                    "yes".into()
+                                } else {
+                                    "no".into()
+                                })
                             }
                             None => None,
                         }
@@ -478,7 +737,12 @@ pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
                     "normalization-form" => sp.normalization_form = val.clone(),
                     "version" => sp.version = val.clone().unwrap_or_default(),
                     "allow-duplicate-names" => sp.allow_duplicate_names = yes(&val)?,
-                    "json-node-output-method" => sp.json_node_output_method = val.as_deref().and_then(method_from_str).unwrap_or(Method::Xml),
+                    "json-node-output-method" => {
+                        sp.json_node_output_method = val
+                            .as_deref()
+                            .and_then(method_from_str)
+                            .unwrap_or(Method::Xml)
+                    }
                     "cdata-section-elements" | "suppress-indentation" => {
                         let mut qs = vec![];
                         for tok in val.clone().unwrap_or_default().split_whitespace() {
@@ -488,7 +752,9 @@ pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
                             } else {
                                 match tok.find(':') {
                                     Some(i) => {
-                                        let u = ch.lookup_prefix(&tok[..i]).ok_or_else(|| XError::new("SEPM0017", "Undeclared prefix"))?;
+                                        let u = ch.lookup_prefix(&tok[..i]).ok_or_else(|| {
+                                            XError::new("SEPM0017", "Undeclared prefix")
+                                        })?;
                                         QName::new(Some(&tok[..i]), Some(&u), &tok[i + 1..])
                                     }
                                     None => QName::new(None, ch.lookup_prefix("").as_deref(), tok),
@@ -508,11 +774,17 @@ pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
                                 let k = m.attr_value("character").unwrap_or_default();
                                 let v = m.attr_value("map-string").unwrap_or_default();
                                 if k.chars().count() != 1 {
-                                    return Err(XError::new("SEPM0017", "character must be a single character"));
+                                    return Err(XError::new(
+                                        "SEPM0017",
+                                        "character must be a single character",
+                                    ));
                                 }
                                 let ch0 = k.chars().next().unwrap();
                                 if sp.character_map.contains_key(&ch0) {
-                                    return Err(XError::new("SEPM0018", "Duplicate character in character map"));
+                                    return Err(XError::new(
+                                        "SEPM0018",
+                                        "Duplicate character in character map",
+                                    ));
                                 }
                                 sp.character_map.insert(ch0, v.to_string());
                             }
@@ -520,7 +792,12 @@ pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
                     }
                     "escape-uri-attributes" => sp.escape_uri_attributes = yes(&val)?,
                     "byte-order-mark" => sp.byte_order_mark = yes(&val)?,
-                    _ => return Err(XError::new("SEPM0017", format!("Unknown serialization parameter '{}'", q.local))),
+                    _ => {
+                        return Err(XError::new(
+                            "SEPM0017",
+                            format!("Unknown serialization parameter '{}'", q.local),
+                        ))
+                    }
                 }
             }
         }
@@ -539,14 +816,27 @@ struct JsonOpts {
 }
 
 fn json_opts(o: Option<&Item>, for_xml: bool) -> XResult<JsonOpts> {
-    let mut jo = JsonOpts { liberal: false, duplicates: if for_xml { "retain".into() } else { "use-first".into() }, escape: false, fallback: None, validate: false };
+    let mut jo = JsonOpts {
+        liberal: false,
+        duplicates: if for_xml {
+            "retain".into()
+        } else {
+            "use-first".into()
+        },
+        escape: false,
+        fallback: None,
+        validate: false,
+    };
     if let Some(Item::Map(m)) = o {
         for (k, v) in &m.entries {
             let key = k.to_str();
             let bool_v = || -> XResult<bool> {
                 match v.as_slice() {
                     [Item::Atomic(Atomic::Boolean(b))] => Ok(*b),
-                    _ => Err(XError::new("XPTY0004", format!("Option '{}' must be a boolean", key))),
+                    _ => Err(XError::new(
+                        "XPTY0004",
+                        format!("Option '{}' must be a boolean", key),
+                    )),
                 }
             };
             match &*key {
@@ -558,16 +848,26 @@ fn json_opts(o: Option<&Item>, for_xml: bool) -> XResult<JsonOpts> {
                         [Item::Atomic(a)] if a.type_of().is_string_like() => a.to_str().to_string(),
                         _ => return Err(XError::new("XPTY0004", "duplicates must be a string")),
                     };
-                    let ok = if for_xml { matches!(s.as_str(), "reject" | "use-first" | "retain") } else { matches!(s.as_str(), "reject" | "use-first" | "use-last") };
+                    let ok = if for_xml {
+                        matches!(s.as_str(), "reject" | "use-first" | "retain")
+                    } else {
+                        matches!(s.as_str(), "reject" | "use-first" | "use-last")
+                    };
                     if !ok {
-                        return Err(XError::new("FOJS0005", format!("Invalid duplicates option '{}'", s)));
+                        return Err(XError::new(
+                            "FOJS0005",
+                            format!("Invalid duplicates option '{}'", s),
+                        ));
                     }
                     jo.duplicates = s;
                 }
                 "fallback" => match v.as_slice() {
                     [f] if f.is_function() => {
                         if function_arity(f) != 1 {
-                            return Err(XError::new("XPTY0004", "fallback must be a function of arity 1"));
+                            return Err(XError::new(
+                                "XPTY0004",
+                                "fallback must be a function of arity 1",
+                            ));
                         }
                         jo.fallback = Some(f.clone())
                     }
@@ -578,7 +878,10 @@ fn json_opts(o: Option<&Item>, for_xml: bool) -> XResult<JsonOpts> {
         }
     }
     if jo.escape && jo.fallback.is_some() {
-        return Err(XError::new("FOJS0005", "escape and fallback options are mutually exclusive"));
+        return Err(XError::new(
+            "FOJS0005",
+            "escape and fallback options are mutually exclusive",
+        ));
     }
     Ok(jo)
 }
@@ -693,7 +996,9 @@ impl<'a> JP<'a> {
                     self.i += 1;
                 }
                 let int_part: String = self.c[ds..self.i].iter().collect();
-                if int_part.is_empty() || (int_part.len() > 1 && int_part.starts_with('0') && !self.o.liberal) {
+                if int_part.is_empty()
+                    || (int_part.len() > 1 && int_part.starts_with('0') && !self.o.liberal)
+                {
                     return jerr("invalid number");
                 }
                 if self.c.get(self.i) == Some(&'.') {
@@ -762,14 +1067,25 @@ impl<'a> JP<'a> {
                         'r' => Some('\r'),
                         't' => Some('\t'),
                         'u' => {
-                            let h: String = self.c.get(self.i..self.i + 4).map(|x| x.iter().collect()).unwrap_or_default();
+                            let h: String = self
+                                .c
+                                .get(self.i..self.i + 4)
+                                .map(|x| x.iter().collect())
+                                .unwrap_or_default();
                             if h.len() != 4 || !h.chars().all(|x| x.is_ascii_hexdigit()) {
                                 return jerr("bad \\u escape");
                             }
                             self.i += 4;
                             let mut cp = u32::from_str_radix(&h, 16).unwrap();
-                            if (0xD800..0xDC00).contains(&cp) && self.c.get(self.i) == Some(&'\\') && self.c.get(self.i + 1) == Some(&'u') {
-                                let h2: String = self.c.get(self.i + 2..self.i + 6).map(|x| x.iter().collect()).unwrap_or_default();
+                            if (0xD800..0xDC00).contains(&cp)
+                                && self.c.get(self.i) == Some(&'\\')
+                                && self.c.get(self.i + 1) == Some(&'u')
+                            {
+                                let h2: String = self
+                                    .c
+                                    .get(self.i + 2..self.i + 6)
+                                    .map(|x| x.iter().collect())
+                                    .unwrap_or_default();
                                 if let Ok(lo) = u32::from_str_radix(&h2, 16) {
                                     if (0xDC00..0xE000).contains(&lo) {
                                         self.i += 6;
@@ -777,11 +1093,15 @@ impl<'a> JP<'a> {
                                     }
                                 }
                             }
-                            match char::from_u32(cp).filter(|ch| crate::xml::parser::is_xml_char(*ch, false)) {
+                            match char::from_u32(cp)
+                                .filter(|ch| crate::xml::parser::is_xml_char(*ch, false))
+                            {
                                 Some(ch) => {
                                     if self.o.escape {
                                         // keep escaped form for non-XML or special chars
-                                        if (cp < 0x20 && cp != 0x9 && cp != 0xA && cp != 0xD) || ch == '\\' {
+                                        if (cp < 0x20 && cp != 0x9 && cp != 0xA && cp != 0xD)
+                                            || ch == '\\'
+                                        {
                                             had_esc = true;
                                             out.push_str(&format!("\\u{}", h.to_uppercase()));
                                             None
@@ -801,8 +1121,17 @@ impl<'a> JP<'a> {
                                         let rep = match &self.o.fallback {
                                             Some(f) => {
                                                 let f = f.clone();
-                                                let r = self.ctx.call_item(&f, vec![vec![Item::string(format!("\\u{}", h.to_uppercase()))]])?;
-                                                r.first().map(|x| string_value(x).map(|s| s.to_string())).transpose()?.unwrap_or_default()
+                                                let r = self.ctx.call_item(
+                                                    &f,
+                                                    vec![vec![Item::string(format!(
+                                                        "\\u{}",
+                                                        h.to_uppercase()
+                                                    ))]],
+                                                )?;
+                                                r.first()
+                                                    .map(|x| string_value(x).map(|s| s.to_string()))
+                                                    .transpose()?
+                                                    .unwrap_or_default()
                                             }
                                             None => "\u{FFFD}".to_string(),
                                         };
@@ -815,7 +1144,12 @@ impl<'a> JP<'a> {
                         _ => return jerr("invalid escape"),
                     };
                     if let Some(ch) = ch {
-                        if self.o.escape && matches!(ch, '\\' | '\u{8}' | '\u{c}' | '\n' | '\r' | '\t' | '"' | '/') {
+                        if self.o.escape
+                            && matches!(
+                                ch,
+                                '\\' | '\u{8}' | '\u{c}' | '\n' | '\r' | '\t' | '"' | '/'
+                            )
+                        {
                             had_esc = true;
                             match ch {
                                 '\\' => out.push_str("\\\\"),
@@ -832,7 +1166,9 @@ impl<'a> JP<'a> {
                         }
                     }
                 }
-                c if (c as u32) < 0x20 && !self.o.liberal => return jerr("control character in string"),
+                c if (c as u32) < 0x20 && !self.o.liberal => {
+                    return jerr("control character in string")
+                }
                 c => {
                     if !crate::xml::parser::is_xml_char(c, false) {
                         out.push('\u{FFFD}');
@@ -847,7 +1183,12 @@ impl<'a> JP<'a> {
 
 fn parse_json_val(c: &mut Ctx, text: &str, o: &JsonOpts) -> XResult<JVal> {
     let chars: Vec<char> = text.chars().collect();
-    let mut p = JP { c: chars, i: 0, o, ctx: c };
+    let mut p = JP {
+        c: chars,
+        i: 0,
+        o,
+        ctx: c,
+    };
     // BOM
     if p.c.first() == Some(&'\u{FEFF}') {
         p.i = 1;
@@ -882,7 +1223,12 @@ fn parse_json(c: &mut Ctx, text: &str, opts: Option<&Item>) -> XResult<Seq> {
                     let key = Atomic::string(k.clone());
                     if m.contains(&key) {
                         match o.duplicates.as_str() {
-                            "reject" => return Err(XError::new("FOJS0003", format!("Duplicate key '{}'", k))),
+                            "reject" => {
+                                return Err(XError::new(
+                                    "FOJS0003",
+                                    format!("Duplicate key '{}'", k),
+                                ))
+                            }
                             "use-last" => {
                                 m.insert(key, conv(v, o)?);
                             }
@@ -904,9 +1250,19 @@ fn json_to_xml(c: &mut Ctx, text: &str, opts: Option<&Item>) -> XResult<Seq> {
     let v = parse_json_val(c, text, &o)?;
     let mut b = TreeBuilder::new();
     b.start_document();
-    fn emit(b: &mut TreeBuilder, v: &JVal, key: Option<(&str, bool)>, o: &JsonOpts, first: bool) -> XResult<()> {
+    fn emit(
+        b: &mut TreeBuilder,
+        v: &JVal,
+        key: Option<(&str, bool)>,
+        o: &JsonOpts,
+        first: bool,
+    ) -> XResult<()> {
         let q = |l: &str| QName::new(None, Some(FN_NS), l);
-        let decls = if first { vec![(Rc::from(""), Rc::from(FN_NS))] } else { vec![] };
+        let decls = if first {
+            vec![(Rc::from(""), Rc::from(FN_NS))]
+        } else {
+            vec![]
+        };
         let name = match v {
             JVal::Obj(_) => "map",
             JVal::Arr(_) => "array",
@@ -919,7 +1275,8 @@ fn json_to_xml(c: &mut Ctx, text: &str, opts: Option<&Item>) -> XResult<Seq> {
         if let Some((k, kesc)) = key {
             b.attribute(QName::local("key"), Rc::from(k)).ok();
             if kesc && o.escape {
-                b.attribute(QName::local("escaped-key"), Rc::from("true")).ok();
+                b.attribute(QName::local("escaped-key"), Rc::from("true"))
+                    .ok();
             }
         }
         match v {
@@ -928,7 +1285,12 @@ fn json_to_xml(c: &mut Ctx, text: &str, opts: Option<&Item>) -> XResult<Seq> {
                 for (k, val, kesc) in e {
                     if seen.contains(&k.as_str()) {
                         match o.duplicates.as_str() {
-                            "reject" => return Err(XError::new("FOJS0003", format!("Duplicate key '{}'", k))),
+                            "reject" => {
+                                return Err(XError::new(
+                                    "FOJS0003",
+                                    format!("Duplicate key '{}'", k),
+                                ))
+                            }
                             "use-first" => continue,
                             _ => {}
                         }
@@ -965,9 +1327,15 @@ fn xml_to_json(n: &NodeRef, indent: bool) -> XResult<String> {
     let mut out = String::new();
     let target = match n.kind() {
         NodeKind::Document => {
-            let els: Vec<NodeRef> = n.children().filter(|c| c.kind() == NodeKind::Element).collect();
+            let els: Vec<NodeRef> = n
+                .children()
+                .filter(|c| c.kind() == NodeKind::Element)
+                .collect();
             if els.len() != 1 {
-                return Err(XError::new("FOJS0006", "Document must contain exactly one element"));
+                return Err(XError::new(
+                    "FOJS0006",
+                    "Document must contain exactly one element",
+                ));
             }
             els[0].clone()
         }
@@ -996,14 +1364,18 @@ fn json_esc_str(s: &str, escaped: bool, out: &mut String) -> XResult<()> {
             // validate escape
             let n = cs.get(i + 1).copied();
             match n {
-                Some('"') | Some('\\') | Some('/') | Some('b') | Some('f') | Some('n') | Some('r') | Some('t') => {
+                Some('"') | Some('\\') | Some('/') | Some('b') | Some('f') | Some('n')
+                | Some('r') | Some('t') => {
                     out.push('\\');
                     out.push(n.unwrap());
                     i += 2;
                     continue;
                 }
                 Some('u') => {
-                    let h: String = cs.get(i + 2..i + 6).map(|x| x.iter().collect()).unwrap_or_default();
+                    let h: String = cs
+                        .get(i + 2..i + 6)
+                        .map(|x| x.iter().collect())
+                        .unwrap_or_default();
                     if h.len() != 4 || !h.chars().all(|x| x.is_ascii_hexdigit()) {
                         return Err(XError::new("FOJS0007", "Invalid escape sequence"));
                     }
@@ -1024,7 +1396,9 @@ fn json_esc_str(s: &str, escaped: bool, out: &mut String) -> XResult<()> {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             '/' => out.push_str("\\/"),
-            c if (c as u32) < 0x20 || (0x7F..=0x9F).contains(&(c as u32)) => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c if (c as u32) < 0x20 || (0x7F..=0x9F).contains(&(c as u32)) => {
+                out.push_str(&format!("\\u{:04X}", c as u32))
+            }
             c => out.push(c),
         }
         i += 1;
@@ -1036,7 +1410,10 @@ fn json_esc_str(s: &str, escaped: bool, out: &mut String) -> XResult<()> {
 fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
     let q = n.name().unwrap();
     if q.ns_str() != FN_NS {
-        return Err(XError::new("FOJS0006", format!("Element {} is not in the fn namespace", q.lexical())));
+        return Err(XError::new(
+            "FOJS0006",
+            format!("Element {} is not in the fn namespace", q.lexical()),
+        ));
     }
     // attribute checks
     for a in n.attributes() {
@@ -1047,7 +1424,12 @@ fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
                 "escaped" if &*q.local == "string" => {
                     is_true(&a.value())?;
                 }
-                _ => return Err(XError::new("FOJS0006", format!("Invalid attribute {}", an.local))),
+                _ => {
+                    return Err(XError::new(
+                        "FOJS0006",
+                        format!("Invalid attribute {}", an.local),
+                    ))
+                }
             }
         } else if an.ns_str() == FN_NS {
             return Err(XError::new("FOJS0006", "Invalid attribute in fn namespace"));
@@ -1056,8 +1438,13 @@ fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
     if in_map && n.attribute("", "key").is_none() {
         return Err(XError::new("FOJS0006", "Map entry lacks a key attribute"));
     }
-    let elem_children: Vec<NodeRef> = n.children().filter(|c| c.kind() == NodeKind::Element).collect();
-    let has_text = n.children().any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty());
+    let elem_children: Vec<NodeRef> = n
+        .children()
+        .filter(|c| c.kind() == NodeKind::Element)
+        .collect();
+    let has_text = n
+        .children()
+        .any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty());
     match &*q.local {
         "map" => {
             if has_text {
@@ -1070,8 +1457,16 @@ fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
                     out.push(',');
                 }
                 let k = ch.attr_value("key").unwrap_or_default();
-                let kesc = ch.attr_value("escaped-key").map(|v| is_true(&v)).transpose()?.unwrap_or(false);
-                let norm = if kesc { unescape_json(&k) } else { k.to_string() };
+                let kesc = ch
+                    .attr_value("escaped-key")
+                    .map(|v| is_true(&v))
+                    .transpose()?
+                    .unwrap_or(false);
+                let norm = if kesc {
+                    unescape_json(&k)
+                } else {
+                    k.to_string()
+                };
                 if keys.contains(&norm) {
                     return Err(XError::new("FOJS0006", format!("Duplicate key '{}'", k)));
                 }
@@ -1099,7 +1494,11 @@ fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
             if !elem_children.is_empty() {
                 return Err(XError::new("FOJS0006", "Element inside string"));
             }
-            let esc = n.attr_value("escaped").map(|v| is_true(&v)).transpose()?.unwrap_or(false);
+            let esc = n
+                .attr_value("escaped")
+                .map(|v| is_true(&v))
+                .transpose()?
+                .unwrap_or(false);
             json_esc_str(&n.string_value(), esc, out)?;
         }
         "number" => {
@@ -1107,7 +1506,8 @@ fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
                 return Err(XError::new("FOJS0006", "Element inside number"));
             }
             let v = n.string_value();
-            let f = parse_double(v.trim()).ok_or_else(|| XError::new("FOJS0006", "Invalid number"))?;
+            let f =
+                parse_double(v.trim()).ok_or_else(|| XError::new("FOJS0006", "Invalid number"))?;
             if f.is_nan() || f.is_infinite() {
                 return Err(XError::new("FOJS0006", "Invalid number"));
             }
@@ -1117,15 +1517,28 @@ fn xj(n: &NodeRef, out: &mut String, in_map: bool) -> XResult<()> {
             if !elem_children.is_empty() {
                 return Err(XError::new("FOJS0006", "Element inside boolean"));
             }
-            out.push_str(if is_true(&n.string_value())? { "true" } else { "false" });
+            out.push_str(if is_true(&n.string_value())? {
+                "true"
+            } else {
+                "false"
+            });
         }
         "null" => {
-            if !elem_children.is_empty() || has_text || n.children().any(|c| c.kind() == NodeKind::Text && !c.value().is_empty()) {
+            if !elem_children.is_empty()
+                || has_text
+                || n.children()
+                    .any(|c| c.kind() == NodeKind::Text && !c.value().is_empty())
+            {
                 return Err(XError::new("FOJS0006", "null must be empty"));
             }
             out.push_str("null");
         }
-        _ => return Err(XError::new("FOJS0006", format!("Invalid element {}", q.local))),
+        _ => {
+            return Err(XError::new(
+                "FOJS0006",
+                format!("Invalid element {}", q.local),
+            ))
+        }
     }
     Ok(())
 }
@@ -1143,7 +1556,10 @@ fn unescape_json(s: &str) -> String {
                 'b' => out.push('\u{8}'),
                 'f' => out.push('\u{c}'),
                 'u' => {
-                    let h: String = cs.get(i + 2..i + 6).map(|x| x.iter().collect()).unwrap_or_default();
+                    let h: String = cs
+                        .get(i + 2..i + 6)
+                        .map(|x| x.iter().collect())
+                        .unwrap_or_default();
                     if let Some(c) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
                         out.push(c);
                     }

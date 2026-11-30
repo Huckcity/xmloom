@@ -35,7 +35,17 @@ fn comp_dt(a: &[Seq], f: impl Fn(&DT) -> Item) -> XResult<Seq> {
 }
 
 fn tz_dur(tz: Option<i16>) -> Vec<Item> {
-    tz.map(|t| Item::Atomic(Atomic::Duration(Duration { months: 0, secs: Decimal::from_i128(t as i128 * 60) }, AT::DayTimeDuration))).into_iter().collect()
+    tz.map(|t| {
+        Item::Atomic(Atomic::Duration(
+            Duration {
+                months: 0,
+                secs: Decimal::from_i128(t as i128 * 60),
+            },
+            AT::DayTimeDuration,
+        ))
+    })
+    .into_iter()
+    .collect()
 }
 
 fn sec_item(d: &DT) -> Item {
@@ -43,7 +53,12 @@ fn sec_item(d: &DT) -> Item {
 }
 
 pub fn register(r: &mut Reg) {
-    r.f("fn:current-dateTime() as xs:dateTimeStamp", |c, _| Ok(vec![Item::Atomic(Atomic::DateTime(c.env.now, AT::DateTimeStamp))]));
+    r.f("fn:current-dateTime() as xs:dateTimeStamp", |c, _| {
+        Ok(vec![Item::Atomic(Atomic::DateTime(
+            c.env.now,
+            AT::DateTimeStamp,
+        ))])
+    });
     r.f("fn:current-date() as xs:date", |c, _| {
         let mut d = c.env.now;
         d.hour = 0;
@@ -58,84 +73,203 @@ pub fn register(r: &mut Reg) {
         d.day = 31;
         Ok(vec![Item::Atomic(Atomic::DateTime(d, AT::Time))])
     });
-    r.f("fn:implicit-timezone() as xs:dayTimeDuration", |c, _| Ok(tz_dur(Some(c.env.implicit_tz))));
-    r.f("fn:dateTime($d as xs:date?, $t as xs:time?) as xs:dateTime?", |_, a| {
-        let (d, t) = match (dt_arg(a, 0), dt_arg(a, 1)) {
-            (Some((d, _)), Some((t, _))) => (d, t),
-            _ => return none(),
-        };
-        let tz = match (d.tz, t.tz) {
-            (Some(x), Some(y)) if x != y => return Err(XError::new("FORG0008", "Date and time have different timezones")),
-            (Some(x), _) => Some(x),
-            (_, y) => y,
-        };
-        Ok(vec![Item::Atomic(Atomic::DateTime(DT { year: d.year, month: d.month, day: d.day, hour: t.hour, minute: t.minute, sec: t.sec, tz }, AT::DateTime))])
+    r.f("fn:implicit-timezone() as xs:dayTimeDuration", |c, _| {
+        Ok(tz_dur(Some(c.env.implicit_tz)))
     });
-    for (fname, ty) in [("dateTime", "xs:dateTime"), ("date", "xs:date"), ("time", "xs:time")] {
+    r.f(
+        "fn:dateTime($d as xs:date?, $t as xs:time?) as xs:dateTime?",
+        |_, a| {
+            let (d, t) = match (dt_arg(a, 0), dt_arg(a, 1)) {
+                (Some((d, _)), Some((t, _))) => (d, t),
+                _ => return none(),
+            };
+            let tz = match (d.tz, t.tz) {
+                (Some(x), Some(y)) if x != y => {
+                    return Err(XError::new(
+                        "FORG0008",
+                        "Date and time have different timezones",
+                    ))
+                }
+                (Some(x), _) => Some(x),
+                (_, y) => y,
+            };
+            Ok(vec![Item::Atomic(Atomic::DateTime(
+                DT {
+                    year: d.year,
+                    month: d.month,
+                    day: d.day,
+                    hour: t.hour,
+                    minute: t.minute,
+                    sec: t.sec,
+                    tz,
+                },
+                AT::DateTime,
+            ))])
+        },
+    );
+    for (fname, ty) in [
+        ("dateTime", "xs:dateTime"),
+        ("date", "xs:date"),
+        ("time", "xs:time"),
+    ] {
         let _ = (fname, ty);
     }
-    r.f("fn:year-from-dateTime($a as xs:dateTime?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.year as i128)));
-    r.f("fn:month-from-dateTime($a as xs:dateTime?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.month as i128)));
-    r.f("fn:day-from-dateTime($a as xs:dateTime?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.day as i128)));
-    r.f("fn:hours-from-dateTime($a as xs:dateTime?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.hour as i128)));
-    r.f("fn:minutes-from-dateTime($a as xs:dateTime?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.minute as i128)));
-    r.f("fn:seconds-from-dateTime($a as xs:dateTime?) as xs:decimal?", |_, a| comp_dt(a, sec_item));
-    r.f("fn:timezone-from-dateTime($a as xs:dateTime?) as xs:dayTimeDuration?", |_, a| Ok(dt_arg(a, 0).map(|(d, _)| tz_dur(d.tz)).unwrap_or_default()));
-    r.f("fn:year-from-date($a as xs:date?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.year as i128)));
-    r.f("fn:month-from-date($a as xs:date?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.month as i128)));
-    r.f("fn:day-from-date($a as xs:date?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.day as i128)));
-    r.f("fn:timezone-from-date($a as xs:date?) as xs:dayTimeDuration?", |_, a| Ok(dt_arg(a, 0).map(|(d, _)| tz_dur(d.tz)).unwrap_or_default()));
-    r.f("fn:hours-from-time($a as xs:time?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.hour as i128)));
-    r.f("fn:minutes-from-time($a as xs:time?) as xs:integer?", |_, a| comp_dt(a, |d| Item::int(d.minute as i128)));
-    r.f("fn:seconds-from-time($a as xs:time?) as xs:decimal?", |_, a| comp_dt(a, sec_item));
-    r.f("fn:timezone-from-time($a as xs:time?) as xs:dayTimeDuration?", |_, a| Ok(dt_arg(a, 0).map(|(d, _)| tz_dur(d.tz)).unwrap_or_default()));
+    r.f(
+        "fn:year-from-dateTime($a as xs:dateTime?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.year as i128)),
+    );
+    r.f(
+        "fn:month-from-dateTime($a as xs:dateTime?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.month as i128)),
+    );
+    r.f(
+        "fn:day-from-dateTime($a as xs:dateTime?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.day as i128)),
+    );
+    r.f(
+        "fn:hours-from-dateTime($a as xs:dateTime?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.hour as i128)),
+    );
+    r.f(
+        "fn:minutes-from-dateTime($a as xs:dateTime?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.minute as i128)),
+    );
+    r.f(
+        "fn:seconds-from-dateTime($a as xs:dateTime?) as xs:decimal?",
+        |_, a| comp_dt(a, sec_item),
+    );
+    r.f(
+        "fn:timezone-from-dateTime($a as xs:dateTime?) as xs:dayTimeDuration?",
+        |_, a| Ok(dt_arg(a, 0).map(|(d, _)| tz_dur(d.tz)).unwrap_or_default()),
+    );
+    r.f(
+        "fn:year-from-date($a as xs:date?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.year as i128)),
+    );
+    r.f(
+        "fn:month-from-date($a as xs:date?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.month as i128)),
+    );
+    r.f("fn:day-from-date($a as xs:date?) as xs:integer?", |_, a| {
+        comp_dt(a, |d| Item::int(d.day as i128))
+    });
+    r.f(
+        "fn:timezone-from-date($a as xs:date?) as xs:dayTimeDuration?",
+        |_, a| Ok(dt_arg(a, 0).map(|(d, _)| tz_dur(d.tz)).unwrap_or_default()),
+    );
+    r.f(
+        "fn:hours-from-time($a as xs:time?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.hour as i128)),
+    );
+    r.f(
+        "fn:minutes-from-time($a as xs:time?) as xs:integer?",
+        |_, a| comp_dt(a, |d| Item::int(d.minute as i128)),
+    );
+    r.f(
+        "fn:seconds-from-time($a as xs:time?) as xs:decimal?",
+        |_, a| comp_dt(a, sec_item),
+    );
+    r.f(
+        "fn:timezone-from-time($a as xs:time?) as xs:dayTimeDuration?",
+        |_, a| Ok(dt_arg(a, 0).map(|(d, _)| tz_dur(d.tz)).unwrap_or_default()),
+    );
 
-    r.f("fn:years-from-duration($a as xs:duration?) as xs:integer?", |_, a| match dur_arg(a, 0) {
-        Some((d, _)) => int((d.months / 12) as i128),
-        None => none(),
-    });
-    r.f("fn:months-from-duration($a as xs:duration?) as xs:integer?", |_, a| match dur_arg(a, 0) {
-        Some((d, _)) => int((d.months % 12) as i128),
-        None => none(),
-    });
-    r.f("fn:days-from-duration($a as xs:duration?) as xs:integer?", |_, a| match dur_arg(a, 0) {
-        Some((d, _)) => int(d.secs.trunc().m / 86400),
-        None => none(),
-    });
-    r.f("fn:hours-from-duration($a as xs:duration?) as xs:integer?", |_, a| match dur_arg(a, 0) {
-        Some((d, _)) => int((d.secs.trunc().m % 86400) / 3600),
-        None => none(),
-    });
-    r.f("fn:minutes-from-duration($a as xs:duration?) as xs:integer?", |_, a| match dur_arg(a, 0) {
-        Some((d, _)) => int((d.secs.trunc().m % 3600) / 60),
-        None => none(),
-    });
-    r.f("fn:seconds-from-duration($a as xs:duration?) as xs:decimal?", |_, a| match dur_arg(a, 0) {
-        Some((d, _)) => {
-            let whole = d.secs.trunc().m % 60;
-            let frac = d.secs.sub(d.secs.trunc()).unwrap();
-            Ok(vec![Item::Atomic(Atomic::Decimal(Decimal::from_i128(whole).add(frac).unwrap()))])
-        }
-        None => none(),
-    });
+    r.f(
+        "fn:years-from-duration($a as xs:duration?) as xs:integer?",
+        |_, a| match dur_arg(a, 0) {
+            Some((d, _)) => int((d.months / 12) as i128),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:months-from-duration($a as xs:duration?) as xs:integer?",
+        |_, a| match dur_arg(a, 0) {
+            Some((d, _)) => int((d.months % 12) as i128),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:days-from-duration($a as xs:duration?) as xs:integer?",
+        |_, a| match dur_arg(a, 0) {
+            Some((d, _)) => int(d.secs.trunc().m / 86400),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:hours-from-duration($a as xs:duration?) as xs:integer?",
+        |_, a| match dur_arg(a, 0) {
+            Some((d, _)) => int((d.secs.trunc().m % 86400) / 3600),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:minutes-from-duration($a as xs:duration?) as xs:integer?",
+        |_, a| match dur_arg(a, 0) {
+            Some((d, _)) => int((d.secs.trunc().m % 3600) / 60),
+            None => none(),
+        },
+    );
+    r.f(
+        "fn:seconds-from-duration($a as xs:duration?) as xs:decimal?",
+        |_, a| match dur_arg(a, 0) {
+            Some((d, _)) => {
+                let whole = d.secs.trunc().m % 60;
+                let frac = d.secs.sub(d.secs.trunc()).unwrap();
+                Ok(vec![Item::Atomic(Atomic::Decimal(
+                    Decimal::from_i128(whole).add(frac).unwrap(),
+                ))])
+            }
+            None => none(),
+        },
+    );
 
-    r.f("fn:adjust-dateTime-to-timezone($a as xs:dateTime?) as xs:dateTime?", |c, a| adjust(c, a, true));
+    r.f(
+        "fn:adjust-dateTime-to-timezone($a as xs:dateTime?) as xs:dateTime?",
+        |c, a| adjust(c, a, true),
+    );
     r.f("fn:adjust-dateTime-to-timezone($a as xs:dateTime?, $tz as xs:dayTimeDuration?) as xs:dateTime?", |c, a| adjust(c, a, false));
-    r.f("fn:adjust-date-to-timezone($a as xs:date?) as xs:date?", |c, a| adjust(c, a, true));
-    r.f("fn:adjust-date-to-timezone($a as xs:date?, $tz as xs:dayTimeDuration?) as xs:date?", |c, a| adjust(c, a, false));
-    r.f("fn:adjust-time-to-timezone($a as xs:time?) as xs:time?", |c, a| adjust(c, a, true));
-    r.f("fn:adjust-time-to-timezone($a as xs:time?, $tz as xs:dayTimeDuration?) as xs:time?", |c, a| adjust(c, a, false));
+    r.f(
+        "fn:adjust-date-to-timezone($a as xs:date?) as xs:date?",
+        |c, a| adjust(c, a, true),
+    );
+    r.f(
+        "fn:adjust-date-to-timezone($a as xs:date?, $tz as xs:dayTimeDuration?) as xs:date?",
+        |c, a| adjust(c, a, false),
+    );
+    r.f(
+        "fn:adjust-time-to-timezone($a as xs:time?) as xs:time?",
+        |c, a| adjust(c, a, true),
+    );
+    r.f(
+        "fn:adjust-time-to-timezone($a as xs:time?, $tz as xs:dayTimeDuration?) as xs:time?",
+        |c, a| adjust(c, a, false),
+    );
 
-    r.f("fn:format-dateTime($v as xs:dateTime?, $pic as xs:string) as xs:string?", |_, a| fmt_dt(a, false));
+    r.f(
+        "fn:format-dateTime($v as xs:dateTime?, $pic as xs:string) as xs:string?",
+        |_, a| fmt_dt(a, false),
+    );
     r.f("fn:format-dateTime($v as xs:dateTime?, $pic as xs:string, $lang as xs:string?, $cal as xs:string?, $place as xs:string?) as xs:string?", |_, a| fmt_dt(a, true));
-    r.f("fn:format-date($v as xs:date?, $pic as xs:string) as xs:string?", |_, a| fmt_dt(a, false));
+    r.f(
+        "fn:format-date($v as xs:date?, $pic as xs:string) as xs:string?",
+        |_, a| fmt_dt(a, false),
+    );
     r.f("fn:format-date($v as xs:date?, $pic as xs:string, $lang as xs:string?, $cal as xs:string?, $place as xs:string?) as xs:string?", |_, a| fmt_dt(a, true));
-    r.f("fn:format-time($v as xs:time?, $pic as xs:string) as xs:string?", |_, a| fmt_dt(a, false));
+    r.f(
+        "fn:format-time($v as xs:time?, $pic as xs:string) as xs:string?",
+        |_, a| fmt_dt(a, false),
+    );
     r.f("fn:format-time($v as xs:time?, $pic as xs:string, $lang as xs:string?, $cal as xs:string?, $place as xs:string?) as xs:string?", |_, a| fmt_dt(a, true));
-    r.f("fn:parse-ietf-date($v as xs:string?) as xs:dateTime?", |_, a| match arg_opt_str(a, 0) {
-        Some(s) => Ok(vec![Item::Atomic(Atomic::DateTime(parse_ietf(&s)?, AT::DateTime))]),
-        None => none(),
-    });
+    r.f(
+        "fn:parse-ietf-date($v as xs:string?) as xs:dateTime?",
+        |_, a| match arg_opt_str(a, 0) {
+            Some(s) => Ok(vec![Item::Atomic(Atomic::DateTime(
+                parse_ietf(&s)?,
+                AT::DateTime,
+            ))]),
+            None => none(),
+        },
+    );
 }
 
 fn adjust(c: &mut Ctx, a: &[Seq], implicit: bool) -> XResult<Seq> {
@@ -149,8 +283,15 @@ fn adjust(c: &mut Ctx, a: &[Seq], implicit: bool) -> XResult<Seq> {
         match dur_arg(a, 1) {
             Some((dur, _)) => {
                 let secs = dur.secs;
-                if !secs.rem(Decimal::from_i128(60)).map(|r| r.is_zero()).unwrap_or(false) {
-                    return Err(XError::new("FODT0003", "Timezone must be a whole number of minutes"));
+                if !secs
+                    .rem(Decimal::from_i128(60))
+                    .map(|r| r.is_zero())
+                    .unwrap_or(false)
+                {
+                    return Err(XError::new(
+                        "FODT0003",
+                        "Timezone must be a whole number of minutes",
+                    ));
                 }
                 let mins = secs.trunc().m / 60;
                 if mins.abs() > 14 * 60 {
@@ -197,15 +338,43 @@ fn fmt_dt(a: &[Seq], full: bool) -> XResult<Seq> {
         None => return none(),
     };
     let pic = arg_str(a, 1);
-    let (lang, cal, place) = if full { (arg_opt_str(a, 2), arg_opt_str(a, 3), arg_opt_str(a, 4)) } else { (None, None, None) };
-    let s = super::format::format_datetime(&d, t, &pic, lang.as_deref(), cal.as_deref(), place.as_deref())?;
+    let (lang, cal, place) = if full {
+        (arg_opt_str(a, 2), arg_opt_str(a, 3), arg_opt_str(a, 4))
+    } else {
+        (None, None, None)
+    };
+    let s = super::format::format_datetime(
+        &d,
+        t,
+        &pic,
+        lang.as_deref(),
+        cal.as_deref(),
+        place.as_deref(),
+    )?;
     Ok(vec![Item::Atomic(Atomic::String(Rc::from(s), AT::String))])
 }
 
 fn parse_ietf(s: &str) -> XResult<DT> {
     let bad = || XError::new("FORG0010", format!("Invalid IETF date '{}'", s));
-    let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-    let days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    let months = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let days = [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri",
+        "sat",
+        "sun",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
     let mut toks: Vec<String> = vec![];
     // tokenize: words, numbers, punctuation
     let cs: Vec<char> = s.trim().chars().collect();
@@ -268,7 +437,11 @@ fn parse_ietf(s: &str) -> XResult<DT> {
         if !is_num(&y) || !(y.len() == 2 || y.len() == 4) {
             return Err(bad());
         }
-        year = if y.len() == 2 { 1900 + y.parse::<i64>().unwrap() } else { y.parse().unwrap() };
+        year = if y.len() == 2 {
+            1900 + y.parse::<i64>().unwrap()
+        } else {
+            y.parse().unwrap()
+        };
         p += 1;
         if p < toks.len() {
             p = parse_time(&toks, p, &mut hour, &mut min, &mut sec, &mut tz).ok_or_else(bad)?;
@@ -291,7 +464,11 @@ fn parse_ietf(s: &str) -> XResult<DT> {
         if !is_num(&y) || !(y.len() == 2 || y.len() == 4) {
             return Err(bad());
         }
-        year = if y.len() == 2 { 1900 + y.parse::<i64>().unwrap() } else { y.parse().unwrap() };
+        year = if y.len() == 2 {
+            1900 + y.parse::<i64>().unwrap()
+        } else {
+            y.parse().unwrap()
+        };
         p += 1;
     }
     if p != toks.len() {
@@ -300,10 +477,22 @@ fn parse_ietf(s: &str) -> XResult<DT> {
     if day < 1 || day > days_in_month(year, month as u8) as u32 {
         return Err(XError::new("FORG0010", "Invalid day"));
     }
-    if hour > 24 || min > 59 || sec >= Decimal::from_i128(60) || (hour == 24 && (min > 0 || !sec.is_zero())) {
+    if hour > 24
+        || min > 59
+        || sec >= Decimal::from_i128(60)
+        || (hour == 24 && (min > 0 || !sec.is_zero()))
+    {
         return Err(XError::new("FORG0010", "Invalid time"));
     }
-    let mut dt = DT { year, month: month as u8, day: day as u8, hour: hour as u8, minute: min as u8, sec, tz };
+    let mut dt = DT {
+        year,
+        month: month as u8,
+        day: day as u8,
+        hour: hour as u8,
+        minute: min as u8,
+        sec,
+        tz,
+    };
     if hour == 24 {
         dt.hour = 0;
         let (y, m, d) = civil_from_days(days_from_civil(year, month as u8, day as u8) + 1);
@@ -314,7 +503,14 @@ fn parse_ietf(s: &str) -> XResult<DT> {
     Ok(dt)
 }
 
-fn parse_time(toks: &[String], mut p: usize, h: &mut u32, m: &mut u32, s: &mut Decimal, tz: &mut Option<i16>) -> Option<usize> {
+fn parse_time(
+    toks: &[String],
+    mut p: usize,
+    h: &mut u32,
+    m: &mut u32,
+    s: &mut Decimal,
+    tz: &mut Option<i16>,
+) -> Option<usize> {
     let num = |t: &str| -> Option<u32> {
         if t.chars().all(|c| c.is_ascii_digit()) && !t.is_empty() && t.len() <= 2 {
             t.parse().ok()
@@ -350,7 +546,19 @@ fn parse_time(toks: &[String], mut p: usize, h: &mut u32, m: &mut u32, s: &mut D
         *s = Decimal::parse(&st)?;
     }
     // timezone
-    let names = [("ut", 0), ("utc", 0), ("gmt", 0), ("est", -5), ("edt", -4), ("cst", -6), ("cdt", -5), ("mst", -7), ("mdt", -6), ("pst", -8), ("pdt", -7)];
+    let names = [
+        ("ut", 0),
+        ("utc", 0),
+        ("gmt", 0),
+        ("est", -5),
+        ("edt", -4),
+        ("cst", -6),
+        ("cdt", -5),
+        ("mst", -7),
+        ("mdt", -6),
+        ("pst", -8),
+        ("pdt", -7),
+    ];
     if let Some(t) = toks.get(p) {
         let tl = t.to_lowercase();
         if let Some((_, off)) = names.iter().find(|(n, _)| *n == tl) {

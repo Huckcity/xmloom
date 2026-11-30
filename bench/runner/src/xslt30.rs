@@ -43,16 +43,32 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
     for c in children(e) {
         match &*c.local_name() {
             "source" => {
-                if attr(&c, "validation").map(|v| v == "strict" || v == "lax").unwrap_or(false) {
+                if attr(&c, "validation")
+                    .map(|v| v == "strict" || v == "lax")
+                    .unwrap_or(false)
+                {
                     env.schema = true;
                 }
                 if attr(&c, "streaming").as_deref() == Some("true") {
                     env.streaming = true;
                 }
-                let content = children(&c).into_iter().find(|x| &*x.local_name() == "content").map(|x| x.string_value());
-                env.sources.push(Source { role: attr(&c, "role").unwrap_or_default(), file: attr(&c, "file").map(|f| dir.join(f)), content, uri: attr(&c, "uri"), select: attr(&c, "select") });
+                let content = children(&c)
+                    .into_iter()
+                    .find(|x| &*x.local_name() == "content")
+                    .map(|x| x.string_value());
+                env.sources.push(Source {
+                    role: attr(&c, "role").unwrap_or_default(),
+                    file: attr(&c, "file").map(|f| dir.join(f)),
+                    content,
+                    uri: attr(&c, "uri"),
+                    select: attr(&c, "select"),
+                });
             }
-            "param" => env.params.push((attr(&c, "name").unwrap_or_default(), attr(&c, "select").unwrap_or_else(|| "()".into()), attr(&c, "static").as_deref() == Some("yes"))),
+            "param" => env.params.push((
+                attr(&c, "name").unwrap_or_default(),
+                attr(&c, "select").unwrap_or_else(|| "()".into()),
+                attr(&c, "static").as_deref() == Some("yes"),
+            )),
             "stylesheet" => {
                 if let Some(f) = attr(&c, "file") {
                     env.stylesheets.push(dir.join(f));
@@ -65,7 +81,11 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
             }
             "collection" => {
                 let uri = attr(&c, "uri").unwrap_or_default();
-                let files = children(&c).into_iter().filter(|x| &*x.local_name() == "source").filter_map(|x| attr(&x, "file").map(|f| dir.join(f))).collect();
+                let files = children(&c)
+                    .into_iter()
+                    .filter(|x| &*x.local_name() == "source")
+                    .filter_map(|x| attr(&x, "file").map(|f| dir.join(f)))
+                    .collect();
                 env.collections.push((uri, files));
             }
             "collation" => env.collation = attr(&c, "uri"),
@@ -77,7 +97,8 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
 }
 
 fn spec_ok(v: &str) -> bool {
-    v.split_whitespace().any(|t| matches!(t, "XSLT10+" | "XSLT20+" | "XSLT30+" | "XSLT30"))
+    v.split_whitespace()
+        .any(|t| matches!(t, "XSLT10+" | "XSLT20+" | "XSLT30+" | "XSLT30"))
 }
 
 fn dependency_skip(deps: &[NodeRef]) -> Option<String> {
@@ -92,7 +113,17 @@ fn dependency_skip(deps: &[NodeRef]) -> Option<String> {
                 }
                 continue;
             }
-            "feature" => matches!(v.as_str(), "higher_order_functions" | "XPath_3.1" | "dtd" | "namespace_axis" | "dynamic_evaluation" | "serialization" | "built_in_derived_types" | "XSD_1.1"),
+            "feature" => matches!(
+                v.as_str(),
+                "higher_order_functions"
+                    | "XPath_3.1"
+                    | "dtd"
+                    | "namespace_axis"
+                    | "dynamic_evaluation"
+                    | "serialization"
+                    | "built_in_derived_types"
+                    | "XSD_1.1"
+            ),
             "year_component_values" => true,
             "on-multiple-match" => v == "use-last" || v == "error" && false,
             "enable_assertions" => true,
@@ -127,7 +158,11 @@ impl ResourceResolver for Resolver {
     }
     fn resolve_text(&self, uri: &str) -> Option<XResult<String>> {
         let p = self.resources.get(uri)?;
-        Some(std::fs::read(p).map_err(|e| XError::new("FOUT1170", e.to_string())).and_then(|b| xmloom::xpath::lib_misc::decode_text(&b, None)))
+        Some(
+            std::fs::read(p)
+                .map_err(|e| XError::new("FOUT1170", e.to_string()))
+                .and_then(|b| xmloom::xpath::lib_misc::decode_text(&b, None)),
+        )
     }
     fn resolve_collection(&self, uri: Option<&str>) -> Option<XResult<Seq>> {
         let files = self.collections.get(uri.unwrap_or(""))?;
@@ -184,15 +219,33 @@ pub fn run_set(set_file: &Path, only: Option<&str>, emit: &mut dyn FnMut(&str, T
             }
         }
         if let Some(reason) = dependency_skip(&deps) {
-            emit(&set_name, TestResult { name, status: "n/a", detail: reason, result_xml: None });
+            emit(
+                &set_name,
+                TestResult {
+                    name,
+                    status: "n/a",
+                    detail: reason,
+                    result_xml: None,
+                },
+            );
             continue;
         }
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(&tc, &dir, &envs)));
+        let r =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(&tc, &dir, &envs)));
         let res = match r {
             Ok(r) => r,
             Err(p) => {
-                let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                TestResult { name: name.clone(), status: "fail", detail: format!("PANIC: {}", msg), result_xml: None }
+                let msg = p
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                TestResult {
+                    name: name.clone(),
+                    status: "fail",
+                    detail: format!("PANIC: {}", msg),
+                    result_xml: None,
+                }
             }
         };
         emit(&set_name, TestResult { name, ..res });
@@ -216,23 +269,56 @@ fn run_case(tc: &NodeRef, dir: &Path, envs: &HashMap<String, Env>) -> TestResult
             match attr(&c, "ref") {
                 Some(r) => match envs.get(&r) {
                     Some(e) => env = e.clone(),
-                    None => return TestResult { name, status: "n/a", detail: format!("unknown environment {}", r), result_xml: None },
+                    None => {
+                        return TestResult {
+                            name,
+                            status: "n/a",
+                            detail: format!("unknown environment {}", r),
+                            result_xml: None,
+                        }
+                    }
                 },
                 None => env = parse_env(&c, dir),
             }
         }
     }
     if env.schema {
-        return TestResult { name, status: "n/a", detail: "schema-aware environment".into(), result_xml: None };
+        return TestResult {
+            name,
+            status: "n/a",
+            detail: "schema-aware environment".into(),
+            result_xml: None,
+        };
     }
-    let test = match children(tc).into_iter().find(|c| &*c.local_name() == "test") {
+    let test = match children(tc)
+        .into_iter()
+        .find(|c| &*c.local_name() == "test")
+    {
         Some(t) => t,
-        None => return TestResult { name, status: "n/a", detail: "no test element".into(), result_xml: None },
+        None => {
+            return TestResult {
+                name,
+                status: "n/a",
+                detail: "no test element".into(),
+                result_xml: None,
+            }
+        }
     };
-    let result_el = children(tc).into_iter().find(|c| &*c.local_name() == "result").unwrap();
+    let result_el = children(tc)
+        .into_iter()
+        .find(|c| &*c.local_name() == "result")
+        .unwrap();
     let expected = children(&result_el).into_iter().next().unwrap();
-    if children(&test).iter().any(|c| &*c.local_name() == "package") {
-        return TestResult { name, status: "n/a", detail: "packages (xsl:package/xsl:use-package) not supported".into(), result_xml: None };
+    if children(&test)
+        .iter()
+        .any(|c| &*c.local_name() == "package")
+    {
+        return TestResult {
+            name,
+            status: "n/a",
+            detail: "packages (xsl:package/xsl:use-package) not supported".into(),
+            result_xml: None,
+        };
     }
     let outcome = execute(&test, dir, &env);
     let (ok, detail) = check(&expected, &outcome, &test);
@@ -254,10 +340,20 @@ fn run_case(tc: &NodeRef, dir: &Path, envs: &HashMap<String, Env>) -> TestResult
                 };
                 format!("{} | got: {}", detail, trunc(&s, 400))
             }
-            Err(e) => format!("{} | got error {}: {}", detail, e.code.local, trunc(&e.msg, 300)),
+            Err(e) => format!(
+                "{} | got error {}: {}",
+                detail,
+                e.code.local,
+                trunc(&e.msg, 300)
+            ),
         }
     };
-    TestResult { name, status, detail, result_xml: None }
+    TestResult {
+        name,
+        status,
+        detail,
+        result_xml: None,
+    }
 }
 
 fn trunc(s: &str, n: usize) -> String {
@@ -280,7 +376,9 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     // stylesheet
     let mut ss_file = None;
     for c in children(test) {
-        if &*c.local_name() == "stylesheet" && attr(&c, "role").map(|r| r == "principal").unwrap_or(true) {
+        if &*c.local_name() == "stylesheet"
+            && attr(&c, "role").map(|r| r == "principal").unwrap_or(true)
+        {
             ss_file = attr(&c, "file").map(|f| dir.join(f));
         }
         if &*c.local_name() == "package" {
@@ -295,7 +393,11 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     let mut params: Vec<(String, String, bool)> = env.params.clone();
     for c in children(test) {
         if &*c.local_name() == "param" {
-            params.push((attr(&c, "name").unwrap_or_default(), attr(&c, "select").unwrap_or_else(|| "()".into()), attr(&c, "static").as_deref() == Some("yes")));
+            params.push((
+                attr(&c, "name").unwrap_or_default(),
+                attr(&c, "select").unwrap_or_else(|| "()".into()),
+                attr(&c, "static").as_deref() == Some("yes"),
+            ));
         }
     }
     let sc = StaticContext::default();
@@ -304,7 +406,9 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     let mut dyn_params = vec![];
     for (n, sel, is_static) in &params {
         let q = resolve_qname(n, &sc, false).unwrap_or_else(|_| QName::local(n));
-        let v = XPath::compile(sel, &sc).and_then(|x| x.evaluate(&mut tmp_ctx, None)).map_err(|e| XError::new("NA", format!("param eval: {}", e)))?;
+        let v = XPath::compile(sel, &sc)
+            .and_then(|x| x.evaluate(&mut tmp_ctx, None))
+            .map_err(|e| XError::new("NA", format!("param eval: {}", e)))?;
         if *is_static {
             static_params.push((q, v));
         } else {
@@ -313,7 +417,12 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     }
     let bytes = std::fs::read(&ss_file).map_err(|e| XError::new("NA", e.to_string()))?;
     let text = decode_bytes(&bytes).map_err(|e| XError::new("XTSE0010", e))?;
-    let opts = CompileOptions { base_uri: Some(xmloom::uri::path_to_uri(&ss_file)), static_params: static_params.clone(), allow_file_access: true, ..Default::default() };
+    let opts = CompileOptions {
+        base_uri: Some(xmloom::uri::path_to_uri(&ss_file)),
+        static_params: static_params.clone(),
+        allow_file_access: true,
+        ..Default::default()
+    };
     let ss = compile_stylesheet(&text, &opts)?;
     let mut t = Transform::new(ss.clone());
     t.params = dyn_params.into_iter().chain(static_params).collect();
@@ -333,28 +442,37 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     for (u, f) in &env.collections {
         collections.insert(u.clone(), f.clone());
     }
-    denv.resolver = Box::new(Resolver { resources, collections });
+    denv.resolver = Box::new(Resolver {
+        resources,
+        collections,
+    });
     // sources
     let mut source: Option<Item> = None;
     for s in &env.sources {
         let d = if let Some(f) = &s.file {
             Some(load_file(f, None)?)
         } else if let Some(c) = &s.content {
-            let opts = ParseOptions { namespaces: true, base_uri: Some(xmloom::uri::path_to_uri(&dir.join("content.xml"))), ..Default::default() };
+            let opts = ParseOptions {
+                namespaces: true,
+                base_uri: Some(xmloom::uri::path_to_uri(&dir.join("content.xml"))),
+                ..Default::default()
+            };
             Some(parse_document(c, &opts).map_err(|e| XError::new("FODC0002", e.to_string()))?)
         } else {
             None
         };
         if let Some(d) = d {
             if let Some(u) = &s.uri {
-                let abs = xmloom::uri::resolve(u, &xmloom::uri::path_to_uri(&dir.join("x"))).unwrap_or(u.clone());
+                let abs = xmloom::uri::resolve(u, &xmloom::uri::path_to_uri(&dir.join("x")))
+                    .unwrap_or(u.clone());
                 denv.docs.borrow_mut().insert(abs, d.clone());
             }
             if s.role == "." {
                 let mut item = Item::Node(d.root());
                 if let Some(sel) = &s.select {
                     let mut c2 = Ctx::new(Rc::new(DynEnv::new()));
-                    let v = XPath::compile(sel, &sc).and_then(|x| x.evaluate(&mut c2, Some(item.clone())))?;
+                    let v = XPath::compile(sel, &sc)
+                        .and_then(|x| x.evaluate(&mut c2, Some(item.clone())))?;
                     if let Some(i) = v.into_iter().next() {
                         item = i;
                     }
@@ -365,7 +483,9 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     }
     t.env = Some(denv);
     t.source = source.clone();
-    t.base_output_uri = Some(xmloom::uri::path_to_uri(&dir.join("results").join("out.xml")));
+    t.base_output_uri = Some(xmloom::uri::path_to_uri(
+        &dir.join("results").join("out.xml"),
+    ));
     let mut raw_result = false;
     for c in children(test) {
         match &*c.local_name() {
@@ -376,14 +496,24 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
                 for p in children(&c) {
                     if &*p.local_name() == "param" {
                         let q = resolve_qname_on(&p, &attr(&p, "name").unwrap_or_default())?;
-                        let v = XPath::compile(&attr(&p, "select").unwrap_or_else(|| "()".into()), &sc).and_then(|x| x.evaluate(&mut tmp_ctx, None))?;
-                        t.template_params.push((q, v, attr(&p, "tunnel").as_deref() == Some("yes")));
+                        let v =
+                            XPath::compile(&attr(&p, "select").unwrap_or_else(|| "()".into()), &sc)
+                                .and_then(|x| x.evaluate(&mut tmp_ctx, None))?;
+                        t.template_params.push((
+                            q,
+                            v,
+                            attr(&p, "tunnel").as_deref() == Some("yes"),
+                        ));
                     }
                 }
             }
             "initial-mode" => {
                 if let Some(n) = attr(&c, "name") {
-                    t.initial_mode = if n == "#unnamed" { None } else { Some(resolve_qname_on(&c, &n)?) };
+                    t.initial_mode = if n == "#unnamed" {
+                        None
+                    } else {
+                        Some(resolve_qname_on(&c, &n)?)
+                    };
                     t.initial_mode_set = true;
                     if n == "#default" {
                         t.initial_mode_set = false;
@@ -391,14 +521,21 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
                 }
                 if let Some(sel) = attr(&c, "select") {
                     let mut c2 = Ctx::new(Rc::new(DynEnv::new()));
-                    let v = XPath::compile(&sel, &sc).and_then(|x| x.evaluate(&mut c2, source.clone()))?;
+                    let v = XPath::compile(&sel, &sc)
+                        .and_then(|x| x.evaluate(&mut c2, source.clone()))?;
                     t.initial_match_selection = Some(v);
                 }
                 for p in children(&c) {
                     if &*p.local_name() == "param" {
                         let q = resolve_qname_on(&p, &attr(&p, "name").unwrap_or_default())?;
-                        let v = XPath::compile(&attr(&p, "select").unwrap_or_else(|| "()".into()), &sc).and_then(|x| x.evaluate(&mut tmp_ctx, None))?;
-                        t.template_params.push((q, v, attr(&p, "tunnel").as_deref() == Some("yes")));
+                        let v =
+                            XPath::compile(&attr(&p, "select").unwrap_or_else(|| "()".into()), &sc)
+                                .and_then(|x| x.evaluate(&mut tmp_ctx, None))?;
+                        t.template_params.push((
+                            q,
+                            v,
+                            attr(&p, "tunnel").as_deref() == Some("yes"),
+                        ));
                     }
                 }
             }
@@ -408,7 +545,9 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
                 let mut args = vec![];
                 for p in children(&c) {
                     if &*p.local_name() == "param" {
-                        let v = XPath::compile(&attr(&p, "select").unwrap_or_else(|| "()".into()), &sc).and_then(|x| x.evaluate(&mut tmp_ctx, None))?;
+                        let v =
+                            XPath::compile(&attr(&p, "select").unwrap_or_else(|| "()".into()), &sc)
+                                .and_then(|x| x.evaluate(&mut tmp_ctx, None))?;
                         args.push(v);
                     }
                 }
@@ -427,7 +566,14 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     let r = t.run()?;
     let raw = r.principal.clone();
     let serialized = Some(r.serialize());
-    Ok(Outcome { principal: r.principal, raw, secondary: r.secondary, messages: r.messages, ser: r.ser, serialized })
+    Ok(Outcome {
+        principal: r.principal,
+        raw,
+        secondary: r.secondary,
+        messages: r.messages,
+        ser: r.ser,
+        serialized,
+    })
 }
 
 fn resolve_qname_on(e: &NodeRef, n: &str) -> XResult<QName> {
@@ -439,7 +585,9 @@ fn resolve_qname_on(e: &NodeRef, n: &str) -> XResult<QName> {
     match n.find(':') {
         Some(i) => {
             let p = &n[..i];
-            let u = e.lookup_prefix(p).ok_or_else(|| XError::new("NA", format!("prefix {}", p)))?;
+            let u = e
+                .lookup_prefix(p)
+                .ok_or_else(|| XError::new("NA", format!("prefix {}", p)))?;
             Ok(QName::new(Some(p), Some(&u), &n[i + 1..]))
         }
         None => Ok(QName::local(n)),
@@ -518,10 +666,20 @@ fn ser_string(v: &[Item], ser: &SerParams) -> XResult<String> {
     serialize(v, ser)
 }
 
-fn check_value(e: &NodeRef, principal: &Seq, raw: &Seq, serialized: Option<&XResult<String>>, o: &Outcome, ser: &SerParams) -> (bool, String) {
+fn check_value(
+    e: &NodeRef,
+    principal: &Seq,
+    raw: &Seq,
+    serialized: Option<&XResult<String>>,
+    o: &Outcome,
+    ser: &SerParams,
+) -> (bool, String) {
     let kind = e.local_name();
     let text = e.string_value();
-    let cx = CmpCtx { collation: &Collation::Codepoint, implicit_tz: 0 };
+    let cx = CmpCtx {
+        collation: &Collation::Codepoint,
+        implicit_tz: 0,
+    };
     let sc = assert_sc(e);
     let eval_with = |src: &str, ctx_item: Option<Item>| -> XResult<Seq> {
         let mut sc2 = sc.clone();
@@ -557,30 +715,63 @@ fn check_value(e: &NodeRef, principal: &Seq, raw: &Seq, serialized: Option<&XRes
         }
         "not" => {
             let c = children(e).into_iter().next().unwrap();
-            (!check_value(&c, principal, raw, serialized, o, ser).0, "not".into())
+            (
+                !check_value(&c, principal, raw, serialized, o, ser).0,
+                "not".into(),
+            )
         }
         "error" => (false, "expected error".into()),
         "assert" => match eval_with(&text, ctx_item) {
-            Ok(v) => (ebv_seq(&v).unwrap_or(false), format!("assert {}", trunc(&text, 150))),
+            Ok(v) => (
+                ebv_seq(&v).unwrap_or(false),
+                format!("assert {}", trunc(&text, 150)),
+            ),
             Err(er) => (false, format!("assert {} raised {}", trunc(&text, 100), er)),
         },
-        "assert-true" => (matches!(raw.as_slice(), [Item::Atomic(Atomic::Boolean(true))]), "expected true".into()),
-        "assert-false" => (matches!(raw.as_slice(), [Item::Atomic(Atomic::Boolean(false))]), "expected false".into()),
-        "assert-empty" => (raw.is_empty() || matches!(raw.as_slice(), [Item::Node(n)] if n.kind() == NodeKind::Document && n.first_child().is_none()), "expected empty".into()),
-        "assert-count" => (raw.len().to_string() == text.trim(), format!("count {}", text.trim())),
+        "assert-true" => (
+            matches!(raw.as_slice(), [Item::Atomic(Atomic::Boolean(true))]),
+            "expected true".into(),
+        ),
+        "assert-false" => (
+            matches!(raw.as_slice(), [Item::Atomic(Atomic::Boolean(false))]),
+            "expected false".into(),
+        ),
+        "assert-empty" => (
+            raw.is_empty()
+                || matches!(raw.as_slice(), [Item::Node(n)] if n.kind() == NodeKind::Document && n.first_child().is_none()),
+            "expected empty".into(),
+        ),
+        "assert-count" => (
+            raw.len().to_string() == text.trim(),
+            format!("count {}", text.trim()),
+        ),
         "assert-eq" => match eval_with(&text, None) {
             Ok(exp) => {
-                let ok = raw.len() == 1 && exp.len() == 1 && match (&raw[0], &exp[0]) {
-                    (Item::Atomic(a), Item::Atomic(b)) => (a.is_nan() && b.is_nan()) || compare_atomic(a, b, CmpOp::Eq, &cx).unwrap_or(false),
-                    (Item::Node(n), Item::Atomic(b)) => compare_atomic(&Atomic::String(n.string_value_rc(), xmloom::xdm::atomic::AT::String), b, CmpOp::Eq, &cx).unwrap_or(false),
-                    _ => false,
-                };
+                let ok = raw.len() == 1
+                    && exp.len() == 1
+                    && match (&raw[0], &exp[0]) {
+                        (Item::Atomic(a), Item::Atomic(b)) => {
+                            (a.is_nan() && b.is_nan())
+                                || compare_atomic(a, b, CmpOp::Eq, &cx).unwrap_or(false)
+                        }
+                        (Item::Node(n), Item::Atomic(b)) => compare_atomic(
+                            &Atomic::String(n.string_value_rc(), xmloom::xdm::atomic::AT::String),
+                            b,
+                            CmpOp::Eq,
+                            &cx,
+                        )
+                        .unwrap_or(false),
+                        _ => false,
+                    };
                 (ok, format!("assert-eq {}", text))
             }
             Err(er) => (false, format!("assert-eq expected: {}", er)),
         },
         "assert-deep-eq" => match eval_with(&text, None) {
-            Ok(exp) => (deep_equal(raw, &exp, &cx).unwrap_or(false), format!("assert-deep-eq {}", text)),
+            Ok(exp) => (
+                deep_equal(raw, &exp, &cx).unwrap_or(false),
+                format!("assert-deep-eq {}", text),
+            ),
             Err(er) => (false, format!("assert-deep-eq expected: {}", er)),
         },
         "assert-type" => match parse_sequence_type(&text, &sc) {
@@ -588,24 +779,41 @@ fn check_value(e: &NodeRef, principal: &Seq, raw: &Seq, serialized: Option<&XRes
             Err(er) => (false, format!("assert-type: {}", er)),
         },
         "assert-string-value" => {
-            let parts: Vec<String> = raw.iter().map(|i| string_value(i).map(|s| s.to_string()).unwrap_or_default()).collect();
+            let parts: Vec<String> = raw
+                .iter()
+                .map(|i| string_value(i).map(|s| s.to_string()).unwrap_or_default())
+                .collect();
             let got = parts.join(" ");
             let norm = attr(e, "normalize-space").as_deref() != Some("false");
-            let (g, x) = if norm { (normalize(&got), normalize(&text)) } else { (got, text.clone()) };
-            (g == x, format!("assert-string-value '{}'", trunc(&text, 100)))
+            let (g, x) = if norm {
+                (normalize(&got), normalize(&text))
+            } else {
+                (got, text.clone())
+            };
+            (
+                g == x,
+                format!("assert-string-value '{}'", trunc(&text, 100)),
+            )
         }
         "assert-xml" => {
             let exp = match attr(e, "file") {
-                Some(f) => std::fs::read_to_string(CUR_DIR.with(|d| d.borrow().join(f))).unwrap_or_default(),
+                Some(f) => std::fs::read_to_string(CUR_DIR.with(|d| d.borrow().join(f)))
+                    .unwrap_or_default(),
                 None => text.clone(),
             };
             let exp = strip_decl(&exp);
-            let p = SerParams { omit_xml_declaration: true, ..Default::default() };
+            let p = SerParams {
+                omit_xml_declaration: true,
+                ..Default::default()
+            };
             let got = match serialize(principal, &p) {
                 Ok(s) => s,
                 Err(er) => return (false, format!("serialize: {}", er)),
             };
-            (xml_equal(&got, &exp, false), format!("assert-xml {}", trunc(&exp, 200)))
+            (
+                xml_equal(&got, &exp, false),
+                format!("assert-xml {}", trunc(&exp, 200)),
+            )
         }
         "serialization-matches" => {
             let got = match serialized {
@@ -614,32 +822,43 @@ fn check_value(e: &NodeRef, principal: &Seq, raw: &Seq, serialized: Option<&XRes
             };
             let flags = attr(e, "flags").unwrap_or_default();
             match xmloom::xpath::regex::Regex::new(&text, &flags) {
-                Ok(re) => (re.is_match(&got), format!("serialization-matches {}", trunc(&text, 100))),
+                Ok(re) => (
+                    re.is_match(&got),
+                    format!("serialization-matches {}", trunc(&text, 100)),
+                ),
                 Err(_) => (false, "bad regex".into()),
             }
         }
         "assert-serialization" => {
             let exp = match attr(e, "file") {
-                Some(f) => std::fs::read_to_string(CUR_DIR.with(|d| d.borrow().join(f))).unwrap_or_default(),
+                Some(f) => std::fs::read_to_string(CUR_DIR.with(|d| d.borrow().join(f)))
+                    .unwrap_or_default(),
                 None => text.clone(),
             };
             let got = match serialized {
                 Some(Ok(s)) => s.clone(),
                 _ => return (false, "serialization failed".into()),
             };
-            let ok = got == exp || normalize(&got) == normalize(&exp) || xml_equal(&strip_decl(&got), &strip_decl(&exp), false);
+            let ok = got == exp
+                || normalize(&got) == normalize(&exp)
+                || xml_equal(&strip_decl(&got), &strip_decl(&exp), false);
             (ok, format!("assert-serialization {}", trunc(&exp, 150)))
         }
         "assert-serialization-error" => match serialized {
             Some(Err(er)) => {
                 let code = attr(e, "code").unwrap_or_default();
-                (code.ends_with(&*er.code.local), format!("expected serialization error {}", code))
+                (
+                    code.ends_with(&*er.code.local),
+                    format!("expected serialization error {}", code),
+                )
             }
             _ => (false, "expected serialization error".into()),
         },
         "assert-result-document" => {
             let uri = attr(e, "uri").unwrap_or_default();
-            let found = o.secondary.iter().find(|(u, _, _)| u.ends_with(&format!("/{}", uri)) || *u == uri || u.ends_with(&uri));
+            let found = o.secondary.iter().find(|(u, _, _)| {
+                u.ends_with(&format!("/{}", uri)) || *u == uri || u.ends_with(&uri)
+            });
             match found {
                 Some((_, v, sp)) => {
                     let s = ser_string(v, sp);
@@ -651,24 +870,43 @@ fn check_value(e: &NodeRef, principal: &Seq, raw: &Seq, serialized: Option<&XRes
                     }
                     (true, String::new())
                 }
-                None => (false, format!("no result document {} (have {:?})", uri, o.secondary.iter().map(|x| x.0.clone()).collect::<Vec<_>>())),
+                None => (
+                    false,
+                    format!(
+                        "no result document {} (have {:?})",
+                        uri,
+                        o.secondary.iter().map(|x| x.0.clone()).collect::<Vec<_>>()
+                    ),
+                ),
             }
         }
         "assert-message" => {
             for m in &o.messages {
-                let opts = ParseOptions { namespaces: true, fragment: true, ..Default::default() };
+                let opts = ParseOptions {
+                    namespaces: true,
+                    fragment: true,
+                    ..Default::default()
+                };
                 let d = match parse_document(m, &opts) {
                     Ok(d) => d,
                     Err(_) => continue,
                 };
                 let v = vec![Item::Node(d.root())];
                 let s: XResult<String> = Ok(m.clone());
-                let all_ok = children(e).iter().all(|c| check_value(c, &v, &v, Some(&s), o, &SerParams::default()).0);
+                let all_ok = children(e)
+                    .iter()
+                    .all(|c| check_value(c, &v, &v, Some(&s), o, &SerParams::default()).0);
                 if all_ok {
                     return (true, String::new());
                 }
             }
-            (false, format!("no matching message among {:?}", o.messages.iter().map(|m| trunc(m, 60)).collect::<Vec<_>>()))
+            (
+                false,
+                format!(
+                    "no matching message among {:?}",
+                    o.messages.iter().map(|m| trunc(m, 60)).collect::<Vec<_>>()
+                ),
+            )
         }
         other => (false, format!("unsupported assertion {}", other)),
     }
@@ -691,5 +929,9 @@ fn normalize(s: &str) -> String {
 pub fn load_catalog(suite: &Path) -> Vec<PathBuf> {
     let cat = load_file(&suite.join("catalog.xml"), None).expect("catalog");
     let root = doc_elem(&cat);
-    children(&root).into_iter().filter(|c| &*c.local_name() == "test-set").filter_map(|c| attr(&c, "file").map(|f| suite.join(f))).collect()
+    children(&root)
+        .into_iter()
+        .filter(|c| &*c.local_name() == "test-set")
+        .filter_map(|c| attr(&c, "file").map(|f| suite.join(f)))
+        .collect()
 }

@@ -63,11 +63,31 @@ impl Function {
     }
     pub fn builtin(b: &'static BuiltinDef, arity: usize, focus: Option<Focus>) -> Function {
         let params: Vec<SeqType> = (0..arity).map(|i| b.param_type(i).clone()).collect();
-        Function { kind: FnKind::Builtin(b, focus), name: if b.ctor.is_some() || true { Some(b.name.clone()) } else { None }, arity, sig: Rc::new(FuncType { params, ret: b.ret.clone() }) }
+        Function {
+            kind: FnKind::Builtin(b, focus),
+            name: if b.ctor.is_some() || true {
+                Some(b.name.clone())
+            } else {
+                None
+            },
+            arity,
+            sig: Rc::new(FuncType {
+                params,
+                ret: b.ret.clone(),
+            }),
+        }
     }
     pub fn inline(def: Rc<InlineFn>, caps: Vec<Rc<Seq>>) -> Function {
-        let sig = FuncType { params: def.params.iter().map(|(_, t)| t.clone()).collect(), ret: def.ret.clone() };
-        Function { arity: def.params.len(), name: def.name.clone(), kind: FnKind::Inline(def, caps), sig: Rc::new(sig) }
+        let sig = FuncType {
+            params: def.params.iter().map(|(_, t)| t.clone()).collect(),
+            ret: def.ret.clone(),
+        };
+        Function {
+            arity: def.params.len(),
+            name: def.name.clone(),
+            kind: FnKind::Inline(def, caps),
+            sig: Rc::new(sig),
+        }
     }
     pub fn partial(base: Item, bound: Vec<Option<Seq>>) -> XResult<Function> {
         let bsig = super::eval::function_sig(&base);
@@ -78,7 +98,15 @@ impl Function {
             }
         }
         let arity = params.len();
-        Ok(Function { kind: FnKind::Partial(base, bound), name: None, arity, sig: Rc::new(FuncType { params, ret: bsig.ret.clone() }) })
+        Ok(Function {
+            kind: FnKind::Partial(base, bound),
+            name: None,
+            arity,
+            sig: Rc::new(FuncType {
+                params,
+                ret: bsig.ret.clone(),
+            }),
+        })
     }
     pub fn coerced(base: Item, ft: Rc<FuncType>, orig: Rc<FuncType>) -> Function {
         let name = match &base {
@@ -86,7 +114,12 @@ impl Function {
             _ => None,
         };
         let _ = orig;
-        Function { arity: ft.params.len(), name, kind: FnKind::Coerced(base, ft.clone()), sig: ft }
+        Function {
+            arity: ft.params.len(),
+            name,
+            kind: FnKind::Coerced(base, ft.clone()),
+            sig: ft,
+        }
     }
 }
 
@@ -134,7 +167,17 @@ impl<'a> Reg<'a> {
     /// Register a function by signature string, e.g. "fn:abs($a as xs:numeric?) as xs:numeric?"
     pub fn f(&mut self, sig: &str, imp: NativeFn) -> &mut BuiltinDef {
         let (name, params, ret) = parse_sig(sig, self.sc);
-        self.defs.push(BuiltinDef { name, params, ret, imp, focus: false, xslt_only: false, raw: false, variadic: false, ctor: None });
+        self.defs.push(BuiltinDef {
+            name,
+            params,
+            ret,
+            imp,
+            focus: false,
+            xslt_only: false,
+            raw: false,
+            variadic: false,
+            ctor: None,
+        });
         self.defs.last_mut().unwrap()
     }
 }
@@ -142,7 +185,8 @@ impl<'a> Reg<'a> {
 fn parse_sig(sig: &str, sc: &StaticContext) -> (QName, Vec<SeqType>, SeqType) {
     let open = sig.find('(').unwrap();
     let name_s = sig[..open].trim();
-    let name = resolve_qname(name_s, sc, false).unwrap_or_else(|e| panic!("bad sig {}: {:?}", sig, e));
+    let name =
+        resolve_qname(name_s, sc, false).unwrap_or_else(|e| panic!("bad sig {}: {:?}", sig, e));
     // find matching close paren
     let mut depth = 0;
     let mut close = open;
@@ -187,7 +231,8 @@ fn parse_sig(sig: &str, sc: &StaticContext) -> (QName, Vec<SeqType>, SeqType) {
         for p in parts {
             let p = p.trim();
             let t = match p.find(" as ") {
-                Some(i) => parse_sequence_type(p[i + 4..].trim(), sc).unwrap_or_else(|e| panic!("bad param type in {}: {:?}", sig, e)),
+                Some(i) => parse_sequence_type(p[i + 4..].trim(), sc)
+                    .unwrap_or_else(|e| panic!("bad param type in {}: {:?}", sig, e)),
                 None => SeqType::any(),
             };
             params.push(t);
@@ -195,7 +240,8 @@ fn parse_sig(sig: &str, sc: &StaticContext) -> (QName, Vec<SeqType>, SeqType) {
     }
     let rest = sig[close + 1..].trim();
     let ret = match rest.strip_prefix("as ") {
-        Some(t) => parse_sequence_type(t.trim(), sc).unwrap_or_else(|e| panic!("bad return type in {}: {:?}", sig, e)),
+        Some(t) => parse_sequence_type(t.trim(), sc)
+            .unwrap_or_else(|e| panic!("bad return type in {}: {:?}", sig, e)),
         None => SeqType::any(),
     };
     (name, params, ret)
@@ -203,7 +249,10 @@ fn parse_sig(sig: &str, sc: &StaticContext) -> (QName, Vec<SeqType>, SeqType) {
 
 fn build_registry() -> Registry {
     let sc = StaticContext::default();
-    let mut r = Reg { defs: Vec::new(), sc: &sc };
+    let mut r = Reg {
+        defs: Vec::new(),
+        sc: &sc,
+    };
     super::lib::register(&mut r);
     super::lib_str::register(&mut r);
     super::lib_dt::register(&mut r);
@@ -214,14 +263,73 @@ fn build_registry() -> Registry {
     // constructor functions
     let mut ctors = vec![];
     for name in [
-        "untypedAtomic", "string", "normalizedString", "token", "language", "NMTOKEN", "Name", "NCName", "ID", "IDREF", "ENTITY", "anyURI", "boolean", "decimal", "integer", "nonPositiveInteger", "negativeInteger", "long", "int", "short", "byte", "nonNegativeInteger", "unsignedLong", "unsignedInt", "unsignedShort", "unsignedByte", "positiveInteger", "float", "double", "duration", "yearMonthDuration", "dayTimeDuration", "dateTime", "dateTimeStamp", "date", "time", "gYearMonth", "gYear", "gMonthDay", "gDay", "gMonth", "QName", "hexBinary", "base64Binary", "numeric", "NMTOKENS", "IDREFS", "ENTITIES", "error",
+        "untypedAtomic",
+        "string",
+        "normalizedString",
+        "token",
+        "language",
+        "NMTOKEN",
+        "Name",
+        "NCName",
+        "ID",
+        "IDREF",
+        "ENTITY",
+        "anyURI",
+        "boolean",
+        "decimal",
+        "integer",
+        "nonPositiveInteger",
+        "negativeInteger",
+        "long",
+        "int",
+        "short",
+        "byte",
+        "nonNegativeInteger",
+        "unsignedLong",
+        "unsignedInt",
+        "unsignedShort",
+        "unsignedByte",
+        "positiveInteger",
+        "float",
+        "double",
+        "duration",
+        "yearMonthDuration",
+        "dayTimeDuration",
+        "dateTime",
+        "dateTimeStamp",
+        "date",
+        "time",
+        "gYearMonth",
+        "gYear",
+        "gMonthDay",
+        "gDay",
+        "gMonth",
+        "QName",
+        "hexBinary",
+        "base64Binary",
+        "numeric",
+        "NMTOKENS",
+        "IDREFS",
+        "ENTITIES",
+        "error",
     ] {
         let t = AT::from_local(name).unwrap();
-        let ret_item = if matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES) { ItemType::Atomic(AT::AnyAtomic) } else { ItemType::Atomic(t) };
+        let ret_item = if matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES) {
+            ItemType::Atomic(AT::AnyAtomic)
+        } else {
+            ItemType::Atomic(t)
+        };
         ctors.push(BuiltinDef {
             name: QName::new(Some("xs"), Some(XS), name),
             params: vec![SeqType::atomic(AT::AnyAtomic, Occ::Opt)],
-            ret: SeqType::new(ret_item, if matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES) { Occ::Star } else { Occ::Opt }),
+            ret: SeqType::new(
+                ret_item,
+                if matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES) {
+                    Occ::Star
+                } else {
+                    Occ::Opt
+                },
+            ),
             imp: ctor_imp,
             focus: false,
             xslt_only: false,
@@ -249,7 +357,11 @@ fn build_registry() -> Registry {
         }
     }
     // constructor function implementation is a cast; patch imp via a generic function
-    Registry { map, variadic, ctors: cm }
+    Registry {
+        map,
+        variadic,
+        ctors: cm,
+    }
 }
 
 /// constructor function call through a function item
@@ -259,7 +371,10 @@ pub fn call_ctor(t: AT, args: &[Seq]) -> XResult<Seq> {
         return Ok(vec![]);
     }
     if a.len() > 1 {
-        return Err(XError::new("XPTY0004", "Constructor function argument must be a single value"));
+        return Err(XError::new(
+            "XPTY0004",
+            "Constructor function argument must be a single value",
+        ));
     }
     if t == AT::Error {
         return Err(XError::new("FORG0001", "Cannot cast to xs:error"));
@@ -273,7 +388,9 @@ pub fn call_ctor(t: AT, args: &[Seq]) -> XResult<Seq> {
         let s = a[0].to_str();
         let mut out = vec![];
         for tok in s.split_whitespace() {
-            out.push(Item::Atomic(crate::xdm::atomic::cast_from_string(tok, it, None)?));
+            out.push(Item::Atomic(crate::xdm::atomic::cast_from_string(
+                tok, it, None,
+            )?));
         }
         return Ok(out);
     }
@@ -281,16 +398,29 @@ pub fn call_ctor(t: AT, args: &[Seq]) -> XResult<Seq> {
         if a[0].is_numeric() {
             return Ok(vec![Item::Atomic(a[0].clone())]);
         }
-        return Ok(vec![Item::Atomic(crate::xdm::atomic::cast(&a[0], AT::Double, None)?)]);
+        return Ok(vec![Item::Atomic(crate::xdm::atomic::cast(
+            &a[0],
+            AT::Double,
+            None,
+        )?)]);
     }
     if t == AT::QName && !matches!(a[0], Atomic::QName(_)) {
-        return Err(XError::new("XPTY0117", "Dynamic cast to xs:QName via constructor function item"));
+        return Err(XError::new(
+            "XPTY0117",
+            "Dynamic cast to xs:QName via constructor function item",
+        ));
     }
-    Ok(vec![Item::Atomic(crate::xdm::atomic::cast(&a[0], t, None)?)])
+    Ok(vec![Item::Atomic(crate::xdm::atomic::cast(
+        &a[0], t, None,
+    )?)])
 }
 
 /// Static rewrites at parse time (e.g. fn:position() etc.)
-pub fn static_rewrite(b: &'static BuiltinDef, args: &[Expr], sc: &StaticContext) -> XResult<Option<Expr>> {
+pub fn static_rewrite(
+    b: &'static BuiltinDef,
+    args: &[Expr],
+    sc: &StaticContext,
+) -> XResult<Option<Expr>> {
     let _ = (b, args, sc);
     Ok(None)
 }

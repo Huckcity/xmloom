@@ -93,7 +93,10 @@ impl Default for DynEnv {
 pub fn current_datetime() -> (crate::xdm::datetime::DT, i16) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i128).unwrap_or(0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i128)
+            .unwrap_or(0);
         let secs = crate::xdm::decimal::Decimal::new(now, 3);
         let dt = crate::xdm::datetime::DT::from_timeline(secs, Some(0));
         (dt, 0)
@@ -131,7 +134,16 @@ pub fn xpdy0002() -> XError {
 
 impl Ctx {
     pub fn new(env: Rc<DynEnv>) -> Ctx {
-        Ctx { focus: None, frame: Vec::new(), globals: Vec::new(), env, xslt: None, xs: Default::default(), depth: 0, static_base: None }
+        Ctx {
+            focus: None,
+            frame: Vec::new(),
+            globals: Vec::new(),
+            env,
+            xslt: None,
+            xs: Default::default(),
+            depth: 0,
+            static_base: None,
+        }
     }
     pub fn set_frame_size(&mut self, n: usize) {
         let e = empty_rc();
@@ -160,15 +172,28 @@ impl Ctx {
         }
     }
     pub fn cmp_ctx(&self) -> CmpCtx<'_> {
-        CmpCtx { collation: &self.env.default_collation, implicit_tz: self.env.implicit_tz }
+        CmpCtx {
+            collation: &self.env.default_collation,
+            implicit_tz: self.env.implicit_tz,
+        }
     }
 
     // ---------- global variables ----------
     pub fn global(&mut self, idx: usize) -> XResult<Rc<Seq>> {
         match self.globals.get(idx) {
             Some(GlobalSlot::Done(v)) => return Ok(v.clone()),
-            Some(GlobalSlot::InProgress) => return Err(XError::new("XTDE0640", "Circular definition of global variable")),
-            None => return Err(XError::new("XPDY0002", format!("Global variable {} has no value", idx))),
+            Some(GlobalSlot::InProgress) => {
+                return Err(XError::new(
+                    "XTDE0640",
+                    "Circular definition of global variable",
+                ))
+            }
+            None => {
+                return Err(XError::new(
+                    "XPDY0002",
+                    format!("Global variable {} has no value", idx),
+                ))
+            }
             Some(GlobalSlot::Pending) => {}
         }
         self.globals[idx] = GlobalSlot::InProgress;
@@ -208,11 +233,19 @@ impl Ctx {
             Expr::Root => {
                 let n = match self.context_item()? {
                     Item::Node(n) => n.clone(),
-                    _ => return Err(XError::new("XPTY0020", "Context item for '/' is not a node")),
+                    _ => {
+                        return Err(XError::new(
+                            "XPTY0020",
+                            "Context item for '/' is not a node",
+                        ))
+                    }
                 };
                 let r = n.root();
                 if r.kind() != NodeKind::Document {
-                    return Err(XError::new("XPDY0050", "The root of the tree containing the context node is not a document node"));
+                    return Err(XError::new(
+                        "XPDY0050",
+                        "The root of the tree containing the context node is not a document node",
+                    ));
                 }
                 Ok(vec![Item::Node(r)])
             }
@@ -220,10 +253,19 @@ impl Ctx {
             Expr::Step(axis, test, preds) => {
                 let n = match self.context_item()? {
                     Item::Node(n) => n.clone(),
-                    _ => return Err(XError::new("XPTY0020", "The context item for an axis step is not a node")),
+                    _ => {
+                        return Err(XError::new(
+                            "XPTY0020",
+                            "The context item for an axis step is not a node",
+                        ))
+                    }
                 };
                 let nodes = axis_nodes(&n, *axis, test);
-                let nodes = if preds.is_empty() { nodes } else { self.apply_node_preds(nodes, preds)? };
+                let nodes = if preds.is_empty() {
+                    nodes
+                } else {
+                    self.apply_node_preds(nodes, preds)?
+                };
                 let mut out: Seq = nodes.into_iter().map(Item::Node).collect();
                 if axis.is_reverse() {
                     out.reverse();
@@ -243,7 +285,11 @@ impl Ctx {
                 let saved = self.focus.take();
                 let mut out = Vec::new();
                 for (i, it) in l.into_iter().enumerate() {
-                    self.focus = Some(Focus { item: it, pos: i + 1, size: n });
+                    self.focus = Some(Focus {
+                        item: it,
+                        pos: i + 1,
+                        size: n,
+                    });
                     match self.eval(b) {
                         Ok(r) => out.extend(r),
                         Err(e) => {
@@ -269,7 +315,12 @@ impl Ctx {
                     (Some(x), Some(y)) => {
                         let x = untyped_to_string(x);
                         let y = untyped_to_string(y);
-                        Ok(vec![Item::bool(compare_atomic(&x, &y, *op, &self.cmp_ctx())?)])
+                        Ok(vec![Item::bool(compare_atomic(
+                            &x,
+                            &y,
+                            *op,
+                            &self.cmp_ctx(),
+                        )?)])
                     }
                     _ => Ok(vec![]),
                 }
@@ -281,11 +332,19 @@ impl Ctx {
                     return Ok(vec![]);
                 }
                 if l.len() > 1 || r.len() > 1 {
-                    return Err(XError::new("XPTY0004", "Node comparison operand is a sequence of more than one item"));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "Node comparison operand is a sequence of more than one item",
+                    ));
                 }
                 let (x, y) = match (&l[0], &r[0]) {
                     (Item::Node(x), Item::Node(y)) => (x, y),
-                    _ => return Err(XError::new("XPTY0004", "Node comparison operand is not a node")),
+                    _ => {
+                        return Err(XError::new(
+                            "XPTY0004",
+                            "Node comparison operand is not a node",
+                        ))
+                    }
                 };
                 Ok(vec![Item::bool(match op {
                     NodeCmp::Is => x == y,
@@ -299,7 +358,10 @@ impl Ctx {
                     let a = self.eval(x)?;
                     let at = atomize(&a)?;
                     if at.len() > 1 {
-                        return Err(XError::new("XPTY0004", "Operand of || is a sequence of more than one item"));
+                        return Err(XError::new(
+                            "XPTY0004",
+                            "Operand of || is a sequence of more than one item",
+                        ));
                     }
                     if let Some(a) = at.first() {
                         s.push_str(&a.to_str());
@@ -329,7 +391,12 @@ impl Ctx {
                     (Some(x), Some(y)) => {
                         let x = untyped_to_double(x)?;
                         let y = untyped_to_double(y)?;
-                        Ok(vec![Item::Atomic(arith(&x, &y, *op, self.env.implicit_tz)?)])
+                        Ok(vec![Item::Atomic(arith(
+                            &x,
+                            &y,
+                            *op,
+                            self.env.implicit_tz,
+                        )?)])
                     }
                     _ => Ok(vec![]),
                 }
@@ -341,13 +408,22 @@ impl Ctx {
                     None => return Ok(vec![]),
                 };
                 if !v.is_numeric() {
-                    return Err(XError::new("XPTY0004", format!("Unary operator applied to non-numeric xs:{}", v.type_of().local_name())));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        format!(
+                            "Unary operator applied to non-numeric xs:{}",
+                            v.type_of().local_name()
+                        ),
+                    ));
                 }
                 if matches!(e, Expr::Plus(_)) {
                     return Ok(vec![Item::Atomic(v)]);
                 }
                 Ok(vec![Item::Atomic(match v {
-                    Atomic::Integer(i, _) => Atomic::int(i.checked_neg().ok_or_else(|| XError::new("FOAR0002", "overflow"))?),
+                    Atomic::Integer(i, _) => Atomic::int(
+                        i.checked_neg()
+                            .ok_or_else(|| XError::new("FOAR0002", "overflow"))?,
+                    ),
                     Atomic::Decimal(d) => Atomic::Decimal(d.neg()),
                     Atomic::Float(f) => Atomic::Float(-f),
                     Atomic::Double(d) => Atomic::Double(-d),
@@ -387,7 +463,13 @@ impl Ctx {
             Expr::Treat(a, t) => {
                 let v = self.eval(a)?;
                 if !t.matches(&v) {
-                    return Err(XError::new("XPDY0050", format!("Value does not match required type {} in treat as", t.display())));
+                    return Err(XError::new(
+                        "XPDY0050",
+                        format!(
+                            "Value does not match required type {} in treat as",
+                            t.display()
+                        ),
+                    ));
                 }
                 Ok(v)
             }
@@ -413,10 +495,16 @@ impl Ctx {
                     if *opt {
                         return Ok(vec![]);
                     }
-                    return Err(XError::new("XPTY0004", format!("Empty sequence cannot be cast to xs:{}", t.local_name())));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        format!("Empty sequence cannot be cast to xs:{}", t.local_name()),
+                    ));
                 }
                 if at.len() > 1 {
-                    return Err(XError::new("XPTY0004", "Cast operand is a sequence of more than one item"));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "Cast operand is a sequence of more than one item",
+                    ));
                 }
                 if matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES) {
                     let s = at[0].to_str();
@@ -478,15 +566,28 @@ impl Ctx {
             Expr::DynCall(f, args) => {
                 let fv = self.eval(f)?;
                 if fv.len() != 1 {
-                    return Err(XError::new("XPTY0004", "Dynamic function call requires exactly one function item"));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "Dynamic function call requires exactly one function item",
+                    ));
                 }
                 let fi = fv.into_iter().next().unwrap();
                 if !fi.is_function() {
-                    return Err(XError::new("XPTY0004", "Dynamic function call on a value that is not a function"));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "Dynamic function call on a value that is not a function",
+                    ));
                 }
                 let arity = function_arity(&fi);
                 if arity != args.len() {
-                    return Err(XError::new("XPTY0004", format!("Function expects {} arguments, {} supplied", arity, args.len())));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        format!(
+                            "Function expects {} arguments, {} supplied",
+                            arity,
+                            args.len()
+                        ),
+                    ));
                 }
                 if args.iter().any(|a| a.is_none()) {
                     let mut bound = Vec::with_capacity(args.len());
@@ -513,12 +614,21 @@ impl Ctx {
                         None => None,
                     });
                 }
-                Ok(vec![Item::Function(Rc::new(Function::partial(base, bound)?))])
+                Ok(vec![Item::Function(Rc::new(Function::partial(
+                    base, bound,
+                )?))])
             }
             Expr::FnRef(target, arity) => Ok(vec![self.make_fn_ref(target, *arity)?]),
             Expr::Inline(def) => {
-                let caps: Vec<Rc<Seq>> = def.captures.iter().map(|(outer, _)| self.frame[*outer].clone()).collect();
-                Ok(vec![Item::Function(Rc::new(Function::inline(def.clone(), caps)))])
+                let caps: Vec<Rc<Seq>> = def
+                    .captures
+                    .iter()
+                    .map(|(outer, _)| self.frame[*outer].clone())
+                    .collect();
+                Ok(vec![Item::Function(Rc::new(Function::inline(
+                    def.clone(),
+                    caps,
+                )))])
             }
             Expr::MapCtor(entries) => {
                 let mut m = XMap::new();
@@ -526,11 +636,17 @@ impl Ctx {
                     let kv = self.eval(k)?;
                     let ka = atomize(&kv)?;
                     if ka.len() != 1 {
-                        return Err(XError::new("XPTY0004", "Map key must be a single atomic value"));
+                        return Err(XError::new(
+                            "XPTY0004",
+                            "Map key must be a single atomic value",
+                        ));
                     }
                     let key = ka.into_iter().next().unwrap();
                     if m.contains(&key) {
-                        return Err(XError::new("XQDY0137", format!("Duplicate key '{}' in map constructor", key.to_str())));
+                        return Err(XError::new(
+                            "XQDY0137",
+                            format!("Duplicate key '{}' in map constructor", key.to_str()),
+                        ));
                     }
                     let val = self.eval(v)?;
                     m.insert(key, val);
@@ -546,7 +662,9 @@ impl Ctx {
             }
             Expr::ArrayCurly(x) => {
                 let v = self.eval(x)?;
-                Ok(vec![Item::Array(Rc::new(XArray { members: v.into_iter().map(|i| vec![i]).collect() }))])
+                Ok(vec![Item::Array(Rc::new(XArray {
+                    members: v.into_iter().map(|i| vec![i]).collect(),
+                }))])
             }
             Expr::Lookup(base, key) => {
                 let b = self.eval(base)?;
@@ -572,7 +690,13 @@ impl Ctx {
         }
     }
 
-    fn quantify(&mut self, some: bool, binds: &[(usize, Expr)], i: usize, sat: &Expr) -> XResult<bool> {
+    fn quantify(
+        &mut self,
+        some: bool,
+        binds: &[(usize, Expr)],
+        i: usize,
+        sat: &Expr,
+    ) -> XResult<bool> {
         if i == binds.len() {
             return self.ebv(sat);
         }
@@ -629,14 +753,24 @@ impl Ctx {
                         return Ok(());
                     }
                     KeySpec::Int(i) => vec![*i],
-                    KeySpec::Name(_) => return Err(XError::new("XPTY0004", "Array lookup requires an integer key")),
+                    KeySpec::Name(_) => {
+                        return Err(XError::new(
+                            "XPTY0004",
+                            "Array lookup requires an integer key",
+                        ))
+                    }
                     KeySpec::Expr(e) => {
                         let kv = self.eval(e)?;
                         let mut v = vec![];
                         for k in atomize(&kv)? {
                             match k {
                                 Atomic::Integer(i, _) => v.push(i),
-                                _ => return Err(XError::new("XPTY0004", "Array lookup requires an integer key")),
+                                _ => {
+                                    return Err(XError::new(
+                                        "XPTY0004",
+                                        "Array lookup requires an integer key",
+                                    ))
+                                }
                             }
                         }
                         v
@@ -644,12 +778,20 @@ impl Ctx {
                 };
                 for i in idxs {
                     if i < 1 || i as usize > a.members.len() {
-                        return Err(XError::new("FOAY0001", format!("Array index {} out of bounds (1..{})", i, a.members.len())));
+                        return Err(XError::new(
+                            "FOAY0001",
+                            format!("Array index {} out of bounds (1..{})", i, a.members.len()),
+                        ));
                     }
                     out.extend(a.members[i as usize - 1].iter().cloned());
                 }
             }
-            _ => return Err(XError::new("XPTY0004", "Lookup operator applied to an item that is not a map or array")),
+            _ => {
+                return Err(XError::new(
+                    "XPTY0004",
+                    "Lookup operator applied to an item that is not a map or array",
+                ))
+            }
         }
         Ok(())
     }
@@ -663,7 +805,9 @@ impl Ctx {
                 }
                 Ok(Item::Function(Rc::new(Function::builtin(b, arity, focus))))
             }
-            FnTarget::User(i) => Ok(Item::Function(Rc::new(crate::xslt::exec::user_function_item(self, *i)?))),
+            FnTarget::User(i) => Ok(Item::Function(Rc::new(
+                crate::xslt::exec::user_function_item(self, *i)?,
+            ))),
         }
     }
 
@@ -676,7 +820,9 @@ impl Ctx {
                 let pt = b.param_type(i);
                 if !pt.is_any() {
                     let v = std::mem::take(a);
-                    *a = self.coerce(v, pt, || format!("argument {} of {}()", i + 1, b.name.local))?;
+                    *a = self.coerce(v, pt, || {
+                        format!("argument {} of {}()", i + 1, b.name.local)
+                    })?;
                 }
             }
         }
@@ -688,7 +834,10 @@ impl Ctx {
         self.depth += 1;
         if self.depth > 3000 {
             self.depth -= 1;
-            return Err(XError::new("XTDE0000", "Stack overflow: too many nested function calls"));
+            return Err(XError::new(
+                "XTDE0000",
+                "Stack overflow: too many nested function calls",
+            ));
         }
         let r = self.call_item_inner(f, args);
         self.depth -= 1;
@@ -703,7 +852,10 @@ impl Ctx {
                 }
                 let k = atomize(&args[0])?;
                 if k.len() != 1 {
-                    return Err(XError::new("XPTY0004", "Map lookup key must be a single atomic value"));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "Map lookup key must be a single atomic value",
+                    ));
                 }
                 Ok(m.get(&k[0]).cloned().unwrap_or_default())
             }
@@ -713,7 +865,10 @@ impl Ctx {
                 }
                 let k = atomize(&args[0])?;
                 if k.len() != 1 {
-                    return Err(XError::new("XPTY0004", "Array index must be a single integer"));
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "Array index must be a single integer",
+                    ));
                 }
                 let k = untyped_cast(k.into_iter().next().unwrap(), AT::Integer)?;
                 let i = match k {
@@ -721,7 +876,10 @@ impl Ctx {
                     _ => return Err(XError::new("XPTY0004", "Array index must be an integer")),
                 };
                 if i < 1 || i as usize > a.members.len() {
-                    return Err(XError::new("FOAY0001", format!("Array index {} out of bounds", i)));
+                    return Err(XError::new(
+                        "FOAY0001",
+                        format!("Array index {} out of bounds", i),
+                    ));
                 }
                 Ok(a.members[i as usize - 1].clone())
             }
@@ -746,7 +904,11 @@ impl Ctx {
                     }
                     for (i, a) in args.into_iter().enumerate() {
                         let (slot, t) = &def.params[i];
-                        let v = if t.is_any() { a } else { self.coerce(a, t, || format!("parameter {} of inline function", i + 1))? };
+                        let v = if t.is_any() {
+                            a
+                        } else {
+                            self.coerce(a, t, || format!("parameter {} of inline function", i + 1))?
+                        };
                         frame[*slot] = Rc::new(v);
                     }
                     let saved_frame = std::mem::replace(&mut self.frame, frame);
@@ -777,7 +939,9 @@ impl Ctx {
                     for (i, a) in args.iter_mut().enumerate() {
                         if let Some(pt) = ft.params.get(i) {
                             let v = std::mem::take(a);
-                            *a = self.coerce(v, pt, || format!("argument {} of coerced function", i + 1))?;
+                            *a = self.coerce(v, pt, || {
+                                format!("argument {} of coerced function", i + 1)
+                            })?;
                         }
                     }
                     let r = self.call_item(base, args)?;
@@ -794,7 +958,10 @@ impl Ctx {
             if v.is_empty() {
                 return Ok(v);
             }
-            return Err(XError::new("XPTY0004", format!("Required type of {} is empty-sequence()", what())));
+            return Err(XError::new(
+                "XPTY0004",
+                format!("Required type of {} is empty-sequence()", what()),
+            ));
         }
         let out = match &t.item {
             ItemType::Atomic(at) => {
@@ -834,7 +1001,11 @@ impl Ctx {
                             out.push(i);
                         } else {
                             let sig = function_sig(&i);
-                            out.push(Item::Function(Rc::new(Function::coerced(i, ft.clone(), sig))));
+                            out.push(Item::Function(Rc::new(Function::coerced(
+                                i,
+                                ft.clone(),
+                                sig,
+                            ))));
                         }
                     } else {
                         out.push(i);
@@ -848,7 +1019,9 @@ impl Ctx {
                 for a in atoms {
                     if alts.iter().any(|t| t.matches(&Item::Atomic(a.clone()))) {
                         out.push(Item::Atomic(a));
-                    } else if let (Atomic::Untyped(_), Some(ItemType::Atomic(first))) = (&a, alts.first()) {
+                    } else if let (Atomic::Untyped(_), Some(ItemType::Atomic(first))) =
+                        (&a, alts.first())
+                    {
                         out.push(Item::Atomic(cast(&a, *first, None)?));
                     } else {
                         out.push(Item::Atomic(a));
@@ -860,7 +1033,15 @@ impl Ctx {
         };
         if !t.matches(&out) {
             let desc = describe_seq(&out);
-            return Err(XError::new("XPTY0004", format!("Required type of {} is {}; supplied value has type {}", what(), t.display(), desc)));
+            return Err(XError::new(
+                "XPTY0004",
+                format!(
+                    "Required type of {} is {}; supplied value has type {}",
+                    what(),
+                    t.display(),
+                    desc
+                ),
+            ));
         }
         Ok(out)
     }
@@ -879,10 +1060,19 @@ impl Ctx {
             for it in &left {
                 let n = match it {
                     Item::Node(n) => n,
-                    _ => return Err(XError::new("XPTY0019", "The left operand of '/' contains a non-node item")),
+                    _ => {
+                        return Err(XError::new(
+                            "XPTY0019",
+                            "The left operand of '/' contains a non-node item",
+                        ))
+                    }
                 };
                 let nodes = axis_nodes(n, *axis, test);
-                let mut nodes = if preds.is_empty() { nodes } else { self.apply_node_preds(nodes, preds)? };
+                let mut nodes = if preds.is_empty() {
+                    nodes
+                } else {
+                    self.apply_node_preds(nodes, preds)?
+                };
                 if axis.is_reverse() {
                     nodes.reverse();
                 }
@@ -890,7 +1080,9 @@ impl Ctx {
             }
             let need_sort = !single || axis.is_reverse();
             if need_sort && out.len() > 1 {
-                if !(matches!(axis, Axis::Child | Axis::Attribute | Axis::SelfAxis) && is_sorted_unique(&out)) {
+                if !(matches!(axis, Axis::Child | Axis::Attribute | Axis::SelfAxis)
+                    && is_sorted_unique(&out))
+                {
                     sort_dedup(&mut out);
                 }
             }
@@ -903,10 +1095,17 @@ impl Ctx {
         let mut res = Ok(());
         for (i, it) in left.into_iter().enumerate() {
             if !it.is_node() {
-                res = Err(XError::new("XPTY0019", "The left operand of '/' contains a non-node item"));
+                res = Err(XError::new(
+                    "XPTY0019",
+                    "The left operand of '/' contains a non-node item",
+                ));
                 break;
             }
-            self.focus = Some(Focus { item: it, pos: i + 1, size: n });
+            self.focus = Some(Focus {
+                item: it,
+                pos: i + 1,
+                size: n,
+            });
             match self.eval(b) {
                 Ok(r) => {
                     for x in r {
@@ -925,7 +1124,10 @@ impl Ctx {
         self.focus = saved;
         res?;
         if !nodes.is_empty() && !atoms.is_empty() {
-            return Err(XError::new("XPTY0018", "The result of a path expression contains both nodes and non-nodes"));
+            return Err(XError::new(
+                "XPTY0018",
+                "The result of a path expression contains both nodes and non-nodes",
+            ));
         }
         if !atoms.is_empty() {
             return Ok(atoms);
@@ -934,7 +1136,11 @@ impl Ctx {
         Ok(nodes.into_iter().map(Item::Node).collect())
     }
 
-    pub fn apply_node_preds(&mut self, mut nodes: Vec<NodeRef>, preds: &[Expr]) -> XResult<Vec<NodeRef>> {
+    pub fn apply_node_preds(
+        &mut self,
+        mut nodes: Vec<NodeRef>,
+        preds: &[Expr],
+    ) -> XResult<Vec<NodeRef>> {
         for p in preds {
             if nodes.is_empty() {
                 break;
@@ -942,11 +1148,18 @@ impl Ctx {
             // positional shortcuts
             if let Expr::Literal(Item::Atomic(Atomic::Integer(k, _))) = p {
                 let k = *k;
-                nodes = if k >= 1 && (k as usize) <= nodes.len() { vec![nodes.swap_remove(k as usize - 1)] } else { vec![] };
+                nodes = if k >= 1 && (k as usize) <= nodes.len() {
+                    vec![nodes.swap_remove(k as usize - 1)]
+                } else {
+                    vec![]
+                };
                 continue;
             }
             if let Expr::Call(FnTarget::Builtin(b), args) = p {
-                if args.is_empty() && &*b.name.local == "last" && b.name.ns_str() == super::parser::FN_NS {
+                if args.is_empty()
+                    && &*b.name.local == "last"
+                    && b.name.ns_str() == super::parser::FN_NS
+                {
                     let l = nodes.pop().unwrap();
                     nodes = vec![l];
                     continue;
@@ -957,7 +1170,11 @@ impl Ctx {
             let mut keep = Vec::with_capacity(n);
             let mut err = None;
             for (i, nd) in nodes.into_iter().enumerate() {
-                self.focus = Some(Focus { item: Item::Node(nd.clone()), pos: i + 1, size: n });
+                self.focus = Some(Focus {
+                    item: Item::Node(nd.clone()),
+                    pos: i + 1,
+                    size: n,
+                });
                 match self.pred_true(p, i + 1) {
                     Ok(true) => keep.push(nd),
                     Ok(false) => {}
@@ -983,7 +1200,11 @@ impl Ctx {
             }
             if let Expr::Literal(Item::Atomic(Atomic::Integer(k, _))) = p {
                 let k = *k;
-                items = if k >= 1 && (k as usize) <= items.len() { vec![items.swap_remove(k as usize - 1)] } else { vec![] };
+                items = if k >= 1 && (k as usize) <= items.len() {
+                    vec![items.swap_remove(k as usize - 1)]
+                } else {
+                    vec![]
+                };
                 continue;
             }
             let n = items.len();
@@ -991,7 +1212,11 @@ impl Ctx {
             let mut keep = Vec::with_capacity(n);
             let mut err = None;
             for (i, it) in items.into_iter().enumerate() {
-                self.focus = Some(Focus { item: it.clone(), pos: i + 1, size: n });
+                self.focus = Some(Focus {
+                    item: it.clone(),
+                    pos: i + 1,
+                    size: n,
+                });
                 match self.pred_true(p, i + 1) {
                     Ok(true) => keep.push(it),
                     Ok(false) => {}
@@ -1045,7 +1270,10 @@ impl Ctx {
                     match at.len() {
                         0 => Ok(None),
                         1 => Ok(at.into_iter().next()),
-                        _ => Err(XError::new("XPTY0004", "A sequence of more than one item is not allowed here")),
+                        _ => Err(XError::new(
+                            "XPTY0004",
+                            "A sequence of more than one item is not allowed here",
+                        )),
                     }
                 }
                 _ => Err(XError::new("FOTY0013", "Cannot atomize a function item")),
@@ -1053,7 +1281,10 @@ impl Ctx {
         }
         let at = atomize(&v)?;
         if at.len() > 1 {
-            return Err(XError::new("XPTY0004", "A sequence of more than one item is not allowed as an operand here"));
+            return Err(XError::new(
+                "XPTY0004",
+                "A sequence of more than one item is not allowed as an operand here",
+            ));
         }
         Ok(at.into_iter().next())
     }
@@ -1079,10 +1310,17 @@ impl Ctx {
 
 pub fn general_pair(a: &Atomic, b: &Atomic) -> XResult<(Atomic, Atomic)> {
     match (a, b) {
-        (Atomic::Untyped(_), Atomic::Untyped(_)) => Ok((untyped_to_string(a.clone()), untyped_to_string(b.clone()))),
+        (Atomic::Untyped(_), Atomic::Untyped(_)) => {
+            Ok((untyped_to_string(a.clone()), untyped_to_string(b.clone())))
+        }
         (Atomic::Untyped(s), other) => {
             if other.is_numeric() {
-                Ok((Atomic::Double(parse_double(s).ok_or_else(|| XError::new("FORG0001", format!("Cannot convert '{}' to xs:double", s)))?), other.clone()))
+                Ok((
+                    Atomic::Double(parse_double(s).ok_or_else(|| {
+                        XError::new("FORG0001", format!("Cannot convert '{}' to xs:double", s))
+                    })?),
+                    other.clone(),
+                ))
             } else if other.type_of().is_string_like() {
                 Ok((Atomic::String(s.clone(), AT::String), other.clone()))
             } else {
@@ -1106,7 +1344,9 @@ pub fn untyped_to_string(a: Atomic) -> Atomic {
 
 pub fn untyped_to_double(a: Atomic) -> XResult<Atomic> {
     match a {
-        Atomic::Untyped(s) => Ok(Atomic::Double(parse_double(&s).ok_or_else(|| XError::new("FORG0001", format!("Cannot convert '{}' to xs:double", s)))?)),
+        Atomic::Untyped(s) => Ok(Atomic::Double(parse_double(&s).ok_or_else(|| {
+            XError::new("FORG0001", format!("Cannot convert '{}' to xs:double", s))
+        })?)),
         x => Ok(x),
     }
 }
@@ -1121,7 +1361,8 @@ pub fn untyped_cast(a: Atomic, t: AT) -> XResult<Atomic> {
 fn to_integer_operand(a: Atomic) -> XResult<i128> {
     match a {
         Atomic::Integer(i, _) => Ok(i),
-        Atomic::Untyped(s) => parse_integer(&s).ok_or_else(|| XError::new("FORG0001", "Range operand is not an integer")),
+        Atomic::Untyped(s) => parse_integer(&s)
+            .ok_or_else(|| XError::new("FORG0001", "Range operand is not an integer")),
         _ => Err(XError::new("XPTY0004", "Range operand must be an integer")),
     }
 }
@@ -1144,8 +1385,12 @@ pub fn convert_atomic(a: Atomic, at: AT) -> XResult<Atomic> {
     // numeric promotion
     match at {
         AT::Double if a.is_numeric() => return Ok(Atomic::Double(a.to_f64())),
-        AT::Float if matches!(a, Atomic::Integer(..) | Atomic::Decimal(_)) => return cast(&a, AT::Float, None),
-        AT::String if matches!(a, Atomic::AnyURI(_)) => return Ok(Atomic::String(a.to_str(), AT::String)),
+        AT::Float if matches!(a, Atomic::Integer(..) | Atomic::Decimal(_)) => {
+            return cast(&a, AT::Float, None)
+        }
+        AT::String if matches!(a, Atomic::AnyURI(_)) => {
+            return Ok(Atomic::String(a.to_str(), AT::String))
+        }
         _ => {}
     }
     Ok(a)
@@ -1153,8 +1398,14 @@ pub fn convert_atomic(a: Atomic, at: AT) -> XResult<Atomic> {
 
 fn do_cast(a: &Atomic, t: AT, ns: Option<&Vec<(String, String)>>) -> XResult<Atomic> {
     if matches!(t, AT::QName | AT::Notation) {
-        if !matches!(a, Atomic::String(..) | Atomic::Untyped(_) | Atomic::QName(_) | Atomic::Notation(_)) {
-            return Err(XError::new("XPTY0004", format!("Cannot cast xs:{} to xs:QName", a.type_of().local_name())));
+        if !matches!(
+            a,
+            Atomic::String(..) | Atomic::Untyped(_) | Atomic::QName(_) | Atomic::Notation(_)
+        ) {
+            return Err(XError::new(
+                "XPTY0004",
+                format!("Cannot cast xs:{} to xs:QName", a.type_of().local_name()),
+            ));
         }
         let res = |p: &str| -> Option<String> {
             ns.and_then(|v| v.iter().find(|(k, _)| k == p).map(|(_, u)| u.clone()))
@@ -1199,9 +1450,18 @@ pub fn function_arity(f: &Item) -> usize {
 pub fn function_sig(f: &Item) -> Rc<FuncType> {
     match f {
         Item::Function(f) => f.sig.clone(),
-        Item::Map(_) => Rc::new(FuncType { params: vec![SeqType::atomic(AT::AnyAtomic, Occ::One)], ret: SeqType::any() }),
-        Item::Array(_) => Rc::new(FuncType { params: vec![SeqType::atomic(AT::Integer, Occ::One)], ret: SeqType::any() }),
-        _ => Rc::new(FuncType { params: vec![], ret: SeqType::any() }),
+        Item::Map(_) => Rc::new(FuncType {
+            params: vec![SeqType::atomic(AT::AnyAtomic, Occ::One)],
+            ret: SeqType::any(),
+        }),
+        Item::Array(_) => Rc::new(FuncType {
+            params: vec![SeqType::atomic(AT::Integer, Occ::One)],
+            ret: SeqType::any(),
+        }),
+        _ => Rc::new(FuncType {
+            params: vec![],
+            ret: SeqType::any(),
+        }),
     }
 }
 
@@ -1222,10 +1482,19 @@ pub fn ebv_seq(v: &[Item]) -> XResult<bool> {
                 Atomic::Decimal(d) => Ok(!d.is_zero()),
                 Atomic::Float(f) => Ok(*f != 0.0 && !f.is_nan()),
                 Atomic::Double(f) => Ok(*f != 0.0 && !f.is_nan()),
-                _ => Err(XError::new("FORG0006", format!("Effective boolean value is not defined for xs:{}", a.type_of().local_name()))),
+                _ => Err(XError::new(
+                    "FORG0006",
+                    format!(
+                        "Effective boolean value is not defined for xs:{}",
+                        a.type_of().local_name()
+                    ),
+                )),
             }
         }
-        _ => Err(XError::new("FORG0006", "Effective boolean value is not defined for a function item")),
+        _ => Err(XError::new(
+            "FORG0006",
+            "Effective boolean value is not defined for a function item",
+        )),
     }
 }
 
@@ -1259,7 +1528,12 @@ pub fn to_nodes(v: Seq, what: &str) -> XResult<Vec<NodeRef>> {
     for i in v {
         match i {
             Item::Node(n) => out.push(n),
-            _ => return Err(XError::new("XPTY0004", format!("Operand of {} contains a non-node item", what))),
+            _ => {
+                return Err(XError::new(
+                    "XPTY0004",
+                    format!("Operand of {} contains a non-node item", what),
+                ))
+            }
         }
     }
     Ok(out)
@@ -1284,8 +1558,14 @@ pub fn string_value(i: &Item) -> XResult<Rc<str>> {
     match i {
         Item::Node(n) => Ok(n.string_value_rc()),
         Item::Atomic(a) => Ok(a.to_str()),
-        Item::Function(_) | Item::Map(_) => Err(XError::new("FOTY0014", "Cannot take the string value of a function item")),
-        Item::Array(_) => Err(XError::new("FOTY0014", "Cannot take the string value of an array")),
+        Item::Function(_) | Item::Map(_) => Err(XError::new(
+            "FOTY0014",
+            "Cannot take the string value of a function item",
+        )),
+        Item::Array(_) => Err(XError::new(
+            "FOTY0014",
+            "Cannot take the string value of an array",
+        )),
     }
 }
 
@@ -1443,7 +1723,11 @@ pub fn axis_nodes(n: &NodeRef, axis: Axis, test: &NodeTest) -> Vec<NodeRef> {
         }
         Axis::Following => {
             let root = n.root();
-            let rend = if root.kind() == NodeKind::Attribute || root.sub > 0 { root.idx + 1 } else { root.data().end };
+            let rend = if root.kind() == NodeKind::Attribute || root.sub > 0 {
+                root.idx + 1
+            } else {
+                root.data().end
+            };
             let start = match n.kind() {
                 NodeKind::Attribute | NodeKind::Namespace => {
                     // following of attribute: everything after the attribute that isn't an attribute

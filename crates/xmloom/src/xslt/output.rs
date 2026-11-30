@@ -14,7 +14,12 @@ pub enum Frame {
     /// building a tree; `base_depth` is the builder depth at which the frame's
     /// own root (document or element) lives; `seq_root`: frame created implicitly
     /// for a node constructed in sequence mode (closed automatically)
-    Tree { b: TreeBuilder, prev_atomic: bool, seq_root: bool, is_doc: bool },
+    Tree {
+        b: TreeBuilder,
+        prev_atomic: bool,
+        seq_root: bool,
+        is_doc: bool,
+    },
 }
 
 pub struct Out {
@@ -53,12 +58,22 @@ impl Out {
         let mut b = TreeBuilder::new();
         b.fixup = true;
         b.start_document();
-        self.frames.push(Frame::Tree { b, prev_atomic: false, seq_root: false, is_doc: true });
+        self.frames.push(Frame::Tree {
+            b,
+            prev_atomic: false,
+            seq_root: false,
+            is_doc: true,
+        });
     }
     pub fn pop_document(&mut self) -> Rc<Document> {
         loop {
             match self.frames.pop() {
-                Some(Frame::Tree { mut b, is_doc: true, seq_root: false, .. }) => {
+                Some(Frame::Tree {
+                    mut b,
+                    is_doc: true,
+                    seq_root: false,
+                    ..
+                }) => {
                     b.end_document();
                     return b.finish();
                 }
@@ -113,14 +128,20 @@ impl Out {
                         NodeKind::Attribute => {
                             let cur = b.current();
                             if cur != NONE && b.nodes[cur as usize].kind == NodeKind::Document {
-                                return Err(XError::new("XTDE0420", "Cannot add an attribute to a document node"));
+                                return Err(XError::new(
+                                    "XTDE0420",
+                                    "Cannot add an attribute to a document node",
+                                ));
                             }
                             b.copy_node(&n, true).map_err(berr)
                         }
                         NodeKind::Namespace => {
                             let cur = b.current();
                             if cur != NONE && b.nodes[cur as usize].kind == NodeKind::Document {
-                                return Err(XError::new("XTDE0420", "Cannot add a namespace node to a document node"));
+                                return Err(XError::new(
+                                    "XTDE0420",
+                                    "Cannot add a namespace node to a document node",
+                                ));
                             }
                             b.copy_node(&n, true).map_err(berr)
                         }
@@ -134,7 +155,10 @@ impl Out {
                         _ => b.copy_node(&n, true).map_err(berr),
                     }
                 }
-                Item::Function(_) | Item::Map(_) => Err(XError::new("XTDE0450", "Cannot add a function item or map to a node tree")),
+                Item::Function(_) | Item::Map(_) => Err(XError::new(
+                    "XTDE0450",
+                    "Cannot add a function item or map to a node tree",
+                )),
                 Item::Array(a) => {
                     let members = a.members.clone();
                     for m in members {
@@ -230,7 +254,10 @@ impl Out {
                 if n.kind() == NodeKind::Attribute || n.kind() == NodeKind::Namespace {
                     let cur = b.current();
                     if cur != NONE && b.nodes[cur as usize].kind == NodeKind::Document {
-                        return Err(XError::new("XTDE0420", "Cannot add an attribute or namespace node to a document node"));
+                        return Err(XError::new(
+                            "XTDE0420",
+                            "Cannot add an attribute or namespace node to a document node",
+                        ));
                     }
                 }
                 copy_ns_aware(b, n, copy_ns, true).map_err(berr)
@@ -243,7 +270,12 @@ impl Out {
             let mut b = TreeBuilder::new();
             b.fixup = true;
             b.start_element(name, ns);
-            self.frames.push(Frame::Tree { b, prev_atomic: false, seq_root: true, is_doc: false });
+            self.frames.push(Frame::Tree {
+                b,
+                prev_atomic: false,
+                seq_root: true,
+                is_doc: false,
+            });
             return Ok(());
         }
         match self.top() {
@@ -260,7 +292,12 @@ impl Out {
 
     pub fn end_element(&mut self) -> XResult<()> {
         let close_seq = match self.top() {
-            Frame::Tree { b, prev_atomic, seq_root, .. } => {
+            Frame::Tree {
+                b,
+                prev_atomic,
+                seq_root,
+                ..
+            } => {
                 *prev_atomic = false;
                 b.end_element();
                 *seq_root && b.depth() == 0
@@ -292,7 +329,10 @@ impl Out {
                 *prev_atomic = false;
                 let cur = b.current();
                 if cur != NONE && b.nodes[cur as usize].kind == NodeKind::Document {
-                    return Err(XError::new("XTDE0420", "Cannot add an attribute to a document node"));
+                    return Err(XError::new(
+                        "XTDE0420",
+                        "Cannot add an attribute to a document node",
+                    ));
                 }
                 b.attribute(name, value).map_err(berr)?;
                 Ok(())
@@ -313,7 +353,10 @@ impl Out {
                 *prev_atomic = false;
                 let cur = b.current();
                 if cur != NONE && b.nodes[cur as usize].kind == NodeKind::Document {
-                    return Err(XError::new("XTDE0420", "Cannot add a namespace node to a document node"));
+                    return Err(XError::new(
+                        "XTDE0420",
+                        "Cannot add a namespace node to a document node",
+                    ));
                 }
                 b.namespace(prefix, uri).map_err(berr)
             }
@@ -419,7 +462,12 @@ fn empty_text() -> NodeData {
 }
 
 /// Deep copy honouring copy-namespaces="no" (only namespaces used by names are kept)
-pub fn copy_ns_aware(b: &mut TreeBuilder, n: &NodeRef, copy_ns: bool, top: bool) -> Result<(), BuildError> {
+pub fn copy_ns_aware(
+    b: &mut TreeBuilder,
+    n: &NodeRef,
+    copy_ns: bool,
+    top: bool,
+) -> Result<(), BuildError> {
     if copy_ns {
         return b.copy_node(n, true);
     }

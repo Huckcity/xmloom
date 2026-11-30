@@ -41,33 +41,47 @@ fn idx(a: &[Seq], i: usize, len: usize, allow_end: bool) -> XResult<usize> {
     let v = arg_int(a, i).unwrap_or(0);
     let max = if allow_end { len + 1 } else { len } as i128;
     if v < 1 || v > max {
-        return Err(XError::new("FOAY0001", format!("Array index {} out of bounds (1..{})", v, len)));
+        return Err(XError::new(
+            "FOAY0001",
+            format!("Array index {} out of bounds (1..{})", v, len),
+        ));
     }
     Ok(v as usize - 1)
 }
 
 pub fn register(r: &mut Reg) {
-    r.f("fn:for-each($s as item()*, $f as function(item()) as item()*) as item()*", |c, a| {
-        let f = fitem(a, 1);
-        let mut out = vec![];
-        for it in &a[0] {
-            out.extend(c.call_item(&f, vec![vec![it.clone()]])?);
-        }
-        Ok(out)
-    });
-    r.f("fn:filter($s as item()*, $f as function(item()) as xs:boolean) as item()*", |c, a| {
-        let f = fitem(a, 1);
-        let mut out = vec![];
-        for it in &a[0] {
-            let r = c.call_item(&f, vec![vec![it.clone()]])?;
-            match r.as_slice() {
-                [Item::Atomic(Atomic::Boolean(true))] => out.push(it.clone()),
-                [Item::Atomic(Atomic::Boolean(false))] => {}
-                _ => return Err(XError::new("XPTY0004", "fn:filter predicate must return a single boolean")),
+    r.f(
+        "fn:for-each($s as item()*, $f as function(item()) as item()*) as item()*",
+        |c, a| {
+            let f = fitem(a, 1);
+            let mut out = vec![];
+            for it in &a[0] {
+                out.extend(c.call_item(&f, vec![vec![it.clone()]])?);
             }
-        }
-        Ok(out)
-    });
+            Ok(out)
+        },
+    );
+    r.f(
+        "fn:filter($s as item()*, $f as function(item()) as xs:boolean) as item()*",
+        |c, a| {
+            let f = fitem(a, 1);
+            let mut out = vec![];
+            for it in &a[0] {
+                let r = c.call_item(&f, vec![vec![it.clone()]])?;
+                match r.as_slice() {
+                    [Item::Atomic(Atomic::Boolean(true))] => out.push(it.clone()),
+                    [Item::Atomic(Atomic::Boolean(false))] => {}
+                    _ => {
+                        return Err(XError::new(
+                            "XPTY0004",
+                            "fn:filter predicate must return a single boolean",
+                        ))
+                    }
+                }
+            }
+            Ok(out)
+        },
+    );
     r.f("fn:fold-left($s as item()*, $zero as item()*, $f as function(item()*, item()) as item()*) as item()*", |c, a| {
         let f = fitem(a, 2);
         let mut acc = a[1].clone();
@@ -92,15 +106,20 @@ pub fn register(r: &mut Reg) {
         }
         Ok(out)
     });
-    r.f("fn:sort($s as item()*) as item()*", |c, a| sort_fn(c, &a[0], None, None));
-    r.f("fn:sort($s as item()*, $coll as xs:string?) as item()*", |c, a| {
-        let coll = arg_opt_str(a, 1);
-        let coll = match coll {
-            Some(u) => Some(get_collation(c, Some(&u))?),
-            None => None,
-        };
-        sort_fn(c, &a[0], coll, None)
+    r.f("fn:sort($s as item()*) as item()*", |c, a| {
+        sort_fn(c, &a[0], None, None)
     });
+    r.f(
+        "fn:sort($s as item()*, $coll as xs:string?) as item()*",
+        |c, a| {
+            let coll = arg_opt_str(a, 1);
+            let coll = match coll {
+                Some(u) => Some(get_collation(c, Some(&u))?),
+                None => None,
+            };
+            sort_fn(c, &a[0], coll, None)
+        },
+    );
     r.f("fn:sort($s as item()*, $coll as xs:string?, $key as function(item()) as xs:anyAtomicType*) as item()*", |c, a| {
         let coll = match arg_opt_str(a, 1) {
             Some(u) => Some(get_collation(c, Some(&u))?),
@@ -108,109 +127,179 @@ pub fn register(r: &mut Reg) {
         };
         sort_fn(c, &a[0], coll, Some(fitem(a, 2)))
     });
-    r.f("fn:apply($f as function(*), $args as array(*)) as item()*", |c, a| {
-        let f = fitem(a, 0);
-        let args = arr_arg(a, 1);
-        if function_arity(&f) != args.members.len() {
-            return Err(XError::new("FOAP0001", format!("fn:apply: function arity {} does not match {} arguments", function_arity(&f), args.members.len())));
-        }
-        c.call_item(&f, args.members.clone())
-    });
-    r.f("fn:function-lookup($name as xs:QName, $arity as xs:integer) as function(*)?", |c, a| {
-        let q = match arg_atomic(a, 0) {
-            Some(Atomic::QName(q)) => q.clone(),
-            _ => return none(),
-        };
-        let ar = arg_int(a, 1).unwrap_or(0);
-        if ar < 0 {
-            return none();
-        }
-        let ar = ar as usize;
-        if q.ns_str() == XS {
-            if ar == 1 {
-                if let Some(t) = AT::from_local(&q.local) {
-                    if (t.is_atomic() && !t.is_abstract() || t == AT::Numeric || matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES)) && t != AT::Notation {
-                        let d = constructor_def(t);
-                        return Ok(vec![Item::Function(Rc::new(super::func::Function::builtin(d, 1, None)))]);
+    r.f(
+        "fn:apply($f as function(*), $args as array(*)) as item()*",
+        |c, a| {
+            let f = fitem(a, 0);
+            let args = arr_arg(a, 1);
+            if function_arity(&f) != args.members.len() {
+                return Err(XError::new(
+                    "FOAP0001",
+                    format!(
+                        "fn:apply: function arity {} does not match {} arguments",
+                        function_arity(&f),
+                        args.members.len()
+                    ),
+                ));
+            }
+            c.call_item(&f, args.members.clone())
+        },
+    );
+    r.f(
+        "fn:function-lookup($name as xs:QName, $arity as xs:integer) as function(*)?",
+        |c, a| {
+            let q = match arg_atomic(a, 0) {
+                Some(Atomic::QName(q)) => q.clone(),
+                _ => return none(),
+            };
+            let ar = arg_int(a, 1).unwrap_or(0);
+            if ar < 0 {
+                return none();
+            }
+            let ar = ar as usize;
+            if q.ns_str() == XS {
+                if ar == 1 {
+                    if let Some(t) = AT::from_local(&q.local) {
+                        if (t.is_atomic() && !t.is_abstract()
+                            || t == AT::Numeric
+                            || matches!(t, AT::NMTOKENS | AT::IDREFS | AT::ENTITIES))
+                            && t != AT::Notation
+                        {
+                            let d = constructor_def(t);
+                            return Ok(vec![Item::Function(Rc::new(
+                                super::func::Function::builtin(d, 1, None),
+                            ))]);
+                        }
                     }
                 }
+                return none();
             }
-            return none();
-        }
-        if let Some(i) = crate::xslt::exec::lookup_user_function(c, &q, ar) {
-            return Ok(vec![Item::Function(Rc::new(crate::xslt::exec::user_function_item(c, i)?))]);
-        }
-        match lookup_builtin(&q, ar) {
-            Some(b) if !b.xslt_only || c.xslt.is_some() => {
-                let focus = if b.focus { c.focus.clone() } else { None };
-                Ok(vec![Item::Function(Rc::new(super::func::Function::builtin(b, ar, focus)))])
+            if let Some(i) = crate::xslt::exec::lookup_user_function(c, &q, ar) {
+                return Ok(vec![Item::Function(Rc::new(
+                    crate::xslt::exec::user_function_item(c, i)?,
+                ))]);
             }
-            _ => none(),
-        }
-    })
+            match lookup_builtin(&q, ar) {
+                Some(b) if !b.xslt_only || c.xslt.is_some() => {
+                    let focus = if b.focus { c.focus.clone() } else { None };
+                    Ok(vec![Item::Function(Rc::new(
+                        super::func::Function::builtin(b, ar, focus),
+                    ))])
+                }
+                _ => none(),
+            }
+        },
+    )
     .focus = true;
-    r.f("fn:function-name($f as function(*)) as xs:QName?", |_, a| match &a[0][0] {
-        Item::Function(f) => Ok(f.name.clone().map(|q| Item::Atomic(Atomic::QName(q))).into_iter().collect()),
-        _ => none(),
-    });
-    r.f("fn:function-arity($f as function(*)) as xs:integer", |_, a| Ok(vec![Item::int(function_arity(&a[0][0]) as i128)]));
+    r.f(
+        "fn:function-name($f as function(*)) as xs:QName?",
+        |_, a| match &a[0][0] {
+            Item::Function(f) => Ok(f
+                .name
+                .clone()
+                .map(|q| Item::Atomic(Atomic::QName(q)))
+                .into_iter()
+                .collect()),
+            _ => none(),
+        },
+    );
+    r.f(
+        "fn:function-arity($f as function(*)) as xs:integer",
+        |_, a| Ok(vec![Item::int(function_arity(&a[0][0]) as i128)]),
+    );
 
     // ---------------- maps ----------------
-    r.f("map:merge($maps as map(*)*) as map(*)", |_, a| merge(&a[0], None));
-    r.f("map:merge($maps as map(*)*, $options as map(*)) as map(*)", |_, a| merge(&a[0], Some(map_arg(a, 1))));
-    r.f("map:size($m as map(*)) as xs:integer", |_, a| Ok(vec![Item::int(map_arg(a, 0).len() as i128)]));
-    r.f("map:keys($m as map(*)) as xs:anyAtomicType*", |_, a| Ok(map_arg(a, 0).entries.iter().map(|(k, _)| Item::Atomic(k.clone())).collect()));
-    r.f("map:contains($m as map(*), $k as xs:anyAtomicType) as xs:boolean", |_, a| b(map_arg(a, 0).contains(arg_atomic(a, 1).unwrap())));
-    r.f("map:get($m as map(*), $k as xs:anyAtomicType) as item()*", |_, a| Ok(map_arg(a, 0).get(arg_atomic(a, 1).unwrap()).cloned().unwrap_or_default()));
-    r.f("map:find($in as item()*, $k as xs:anyAtomicType) as array(*)", |_, a| {
-        let k = arg_atomic(a, 1).unwrap().clone();
-        let mut out = vec![];
-        fn walk(i: &Item, k: &Atomic, out: &mut Vec<Seq>) {
-            match i {
-                Item::Map(m) => {
-                    if let Some(v) = m.get(k) {
-                        out.push(v.clone());
-                    }
-                    for (_, v) in &m.entries {
-                        for x in v {
-                            walk(x, k, out);
+    r.f("map:merge($maps as map(*)*) as map(*)", |_, a| {
+        merge(&a[0], None)
+    });
+    r.f(
+        "map:merge($maps as map(*)*, $options as map(*)) as map(*)",
+        |_, a| merge(&a[0], Some(map_arg(a, 1))),
+    );
+    r.f("map:size($m as map(*)) as xs:integer", |_, a| {
+        Ok(vec![Item::int(map_arg(a, 0).len() as i128)])
+    });
+    r.f("map:keys($m as map(*)) as xs:anyAtomicType*", |_, a| {
+        Ok(map_arg(a, 0)
+            .entries
+            .iter()
+            .map(|(k, _)| Item::Atomic(k.clone()))
+            .collect())
+    });
+    r.f(
+        "map:contains($m as map(*), $k as xs:anyAtomicType) as xs:boolean",
+        |_, a| b(map_arg(a, 0).contains(arg_atomic(a, 1).unwrap())),
+    );
+    r.f(
+        "map:get($m as map(*), $k as xs:anyAtomicType) as item()*",
+        |_, a| {
+            Ok(map_arg(a, 0)
+                .get(arg_atomic(a, 1).unwrap())
+                .cloned()
+                .unwrap_or_default())
+        },
+    );
+    r.f(
+        "map:find($in as item()*, $k as xs:anyAtomicType) as array(*)",
+        |_, a| {
+            let k = arg_atomic(a, 1).unwrap().clone();
+            let mut out = vec![];
+            fn walk(i: &Item, k: &Atomic, out: &mut Vec<Seq>) {
+                match i {
+                    Item::Map(m) => {
+                        if let Some(v) = m.get(k) {
+                            out.push(v.clone());
+                        }
+                        for (_, v) in &m.entries {
+                            for x in v {
+                                walk(x, k, out);
+                            }
                         }
                     }
-                }
-                Item::Array(a) => {
-                    for m in &a.members {
-                        for x in m {
-                            walk(x, k, out);
+                    Item::Array(a) => {
+                        for m in &a.members {
+                            for x in m {
+                                walk(x, k, out);
+                            }
                         }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
-        }
-        for i in &a[0] {
-            walk(i, &k, &mut out);
-        }
-        arr(out)
-    });
-    r.f("map:put($m as map(*), $k as xs:anyAtomicType, $v as item()*) as map(*)", |_, a| {
-        let mut m = (*map_arg(a, 0)).clone();
-        m.insert(arg_atomic(a, 1).unwrap().clone(), a[2].clone());
-        map(m)
-    });
-    r.f("map:entry($k as xs:anyAtomicType, $v as item()*) as map(*)", |_, a| {
-        let mut m = XMap::new();
-        m.insert(arg_atomic(a, 0).unwrap().clone(), a[1].clone());
-        map(m)
-    });
-    r.f("map:remove($m as map(*), $k as xs:anyAtomicType*) as map(*)", |_, a| {
-        let mut m = (*map_arg(a, 0)).clone();
-        for k in &a[1] {
-            if let Item::Atomic(k) = k {
-                m.remove(k);
+            for i in &a[0] {
+                walk(i, &k, &mut out);
             }
-        }
-        map(m)
-    });
+            arr(out)
+        },
+    );
+    r.f(
+        "map:put($m as map(*), $k as xs:anyAtomicType, $v as item()*) as map(*)",
+        |_, a| {
+            let mut m = (*map_arg(a, 0)).clone();
+            m.insert(arg_atomic(a, 1).unwrap().clone(), a[2].clone());
+            map(m)
+        },
+    );
+    r.f(
+        "map:entry($k as xs:anyAtomicType, $v as item()*) as map(*)",
+        |_, a| {
+            let mut m = XMap::new();
+            m.insert(arg_atomic(a, 0).unwrap().clone(), a[1].clone());
+            map(m)
+        },
+    );
+    r.f(
+        "map:remove($m as map(*), $k as xs:anyAtomicType*) as map(*)",
+        |_, a| {
+            let mut m = (*map_arg(a, 0)).clone();
+            for k in &a[1] {
+                if let Item::Atomic(k) = k {
+                    m.remove(k);
+                }
+            }
+            map(m)
+        },
+    );
     r.f("map:for-each($m as map(*), $f as function(xs:anyAtomicType, item()*) as item()*) as item()*", |c, a| {
         let m = map_arg(a, 0);
         let f = fitem(a, 1);
@@ -222,65 +311,97 @@ pub fn register(r: &mut Reg) {
     });
 
     // ---------------- arrays ----------------
-    r.f("array:size($a as array(*)) as xs:integer", |_, a| Ok(vec![Item::int(arr_arg(a, 0).members.len() as i128)]));
-    r.f("array:get($a as array(*), $i as xs:integer) as item()*", |_, a| {
-        let ar = arr_arg(a, 0);
-        let i = idx(a, 1, ar.members.len(), false)?;
-        Ok(ar.members[i].clone())
+    r.f("array:size($a as array(*)) as xs:integer", |_, a| {
+        Ok(vec![Item::int(arr_arg(a, 0).members.len() as i128)])
     });
-    r.f("array:put($a as array(*), $i as xs:integer, $v as item()*) as array(*)", |_, a| {
-        let ar = arr_arg(a, 0);
-        let i = idx(a, 1, ar.members.len(), false)?;
-        let mut m = ar.members.clone();
-        m[i] = a[2].clone();
-        arr(m)
-    });
-    r.f("array:append($a as array(*), $v as item()*) as array(*)", |_, a| {
-        let mut m = arr_arg(a, 0).members.clone();
-        m.push(a[1].clone());
-        arr(m)
-    });
-    r.f("array:subarray($a as array(*), $start as xs:integer) as array(*)", |_, a| {
-        let ar = arr_arg(a, 0);
-        let s = idx(a, 1, ar.members.len(), true)?;
-        arr(ar.members[s..].to_vec())
-    });
-    r.f("array:subarray($a as array(*), $start as xs:integer, $len as xs:integer) as array(*)", |_, a| {
-        let ar = arr_arg(a, 0);
-        let s = idx(a, 1, ar.members.len(), true)?;
-        let l = arg_int(a, 2).unwrap_or(0);
-        if l < 0 {
-            return Err(XError::new("FOAY0002", "Negative length in array:subarray"));
-        }
-        let l = l as usize;
-        if s + l > ar.members.len() {
-            return Err(XError::new("FOAY0001", "array:subarray out of bounds"));
-        }
-        arr(ar.members[s..s + l].to_vec())
-    });
-    r.f("array:remove($a as array(*), $i as xs:integer*) as array(*)", |_, a| {
-        let ar = arr_arg(a, 0);
-        let mut rm = vec![];
-        for i in &a[1] {
-            if let Item::Atomic(Atomic::Integer(v, _)) = i {
-                if *v < 1 || *v as usize > ar.members.len() {
-                    return Err(XError::new("FOAY0001", "array:remove index out of bounds"));
-                }
-                rm.push(*v as usize - 1);
+    r.f(
+        "array:get($a as array(*), $i as xs:integer) as item()*",
+        |_, a| {
+            let ar = arr_arg(a, 0);
+            let i = idx(a, 1, ar.members.len(), false)?;
+            Ok(ar.members[i].clone())
+        },
+    );
+    r.f(
+        "array:put($a as array(*), $i as xs:integer, $v as item()*) as array(*)",
+        |_, a| {
+            let ar = arr_arg(a, 0);
+            let i = idx(a, 1, ar.members.len(), false)?;
+            let mut m = ar.members.clone();
+            m[i] = a[2].clone();
+            arr(m)
+        },
+    );
+    r.f(
+        "array:append($a as array(*), $v as item()*) as array(*)",
+        |_, a| {
+            let mut m = arr_arg(a, 0).members.clone();
+            m.push(a[1].clone());
+            arr(m)
+        },
+    );
+    r.f(
+        "array:subarray($a as array(*), $start as xs:integer) as array(*)",
+        |_, a| {
+            let ar = arr_arg(a, 0);
+            let s = idx(a, 1, ar.members.len(), true)?;
+            arr(ar.members[s..].to_vec())
+        },
+    );
+    r.f(
+        "array:subarray($a as array(*), $start as xs:integer, $len as xs:integer) as array(*)",
+        |_, a| {
+            let ar = arr_arg(a, 0);
+            let s = idx(a, 1, ar.members.len(), true)?;
+            let l = arg_int(a, 2).unwrap_or(0);
+            if l < 0 {
+                return Err(XError::new("FOAY0002", "Negative length in array:subarray"));
             }
-        }
-        arr(ar.members.iter().enumerate().filter(|(i, _)| !rm.contains(i)).map(|(_, m)| m.clone()).collect())
-    });
-    r.f("array:insert-before($a as array(*), $i as xs:integer, $v as item()*) as array(*)", |_, a| {
-        let ar = arr_arg(a, 0);
-        let i = idx(a, 1, ar.members.len(), true)?;
-        let mut m = ar.members.clone();
-        m.insert(i, a[2].clone());
-        arr(m)
-    });
+            let l = l as usize;
+            if s + l > ar.members.len() {
+                return Err(XError::new("FOAY0001", "array:subarray out of bounds"));
+            }
+            arr(ar.members[s..s + l].to_vec())
+        },
+    );
+    r.f(
+        "array:remove($a as array(*), $i as xs:integer*) as array(*)",
+        |_, a| {
+            let ar = arr_arg(a, 0);
+            let mut rm = vec![];
+            for i in &a[1] {
+                if let Item::Atomic(Atomic::Integer(v, _)) = i {
+                    if *v < 1 || *v as usize > ar.members.len() {
+                        return Err(XError::new("FOAY0001", "array:remove index out of bounds"));
+                    }
+                    rm.push(*v as usize - 1);
+                }
+            }
+            arr(ar
+                .members
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !rm.contains(i))
+                .map(|(_, m)| m.clone())
+                .collect())
+        },
+    );
+    r.f(
+        "array:insert-before($a as array(*), $i as xs:integer, $v as item()*) as array(*)",
+        |_, a| {
+            let ar = arr_arg(a, 0);
+            let i = idx(a, 1, ar.members.len(), true)?;
+            let mut m = ar.members.clone();
+            m.insert(i, a[2].clone());
+            arr(m)
+        },
+    );
     r.f("array:head($a as array(*)) as item()*", |_, a| {
         let ar = arr_arg(a, 0);
-        ar.members.first().cloned().ok_or_else(|| XError::new("FOAY0001", "array:head of empty array"))
+        ar.members
+            .first()
+            .cloned()
+            .ok_or_else(|| XError::new("FOAY0001", "array:head of empty array"))
     });
     r.f("array:tail($a as array(*)) as array(*)", |_, a| {
         let ar = arr_arg(a, 0);
@@ -303,27 +424,38 @@ pub fn register(r: &mut Reg) {
         }
         arr(m)
     });
-    r.f("array:for-each($a as array(*), $f as function(item()*) as item()*) as array(*)", |c, a| {
-        let f = fitem(a, 1);
-        let mut m = vec![];
-        for x in &arr_arg(a, 0).members {
-            m.push(c.call_item(&f, vec![x.clone()])?);
-        }
-        arr(m)
-    });
-    r.f("array:filter($a as array(*), $f as function(item()*) as xs:boolean) as array(*)", |c, a| {
-        let f = fitem(a, 1);
-        let mut m = vec![];
-        for x in &arr_arg(a, 0).members {
-            let r = c.call_item(&f, vec![x.clone()])?;
-            match r.as_slice() {
-                [Item::Atomic(Atomic::Boolean(true))] => m.push(x.clone()),
-                [Item::Atomic(Atomic::Boolean(false))] => {}
-                _ => return Err(XError::new("XPTY0004", "array:filter predicate must return a single boolean")),
+    r.f(
+        "array:for-each($a as array(*), $f as function(item()*) as item()*) as array(*)",
+        |c, a| {
+            let f = fitem(a, 1);
+            let mut m = vec![];
+            for x in &arr_arg(a, 0).members {
+                m.push(c.call_item(&f, vec![x.clone()])?);
             }
-        }
-        arr(m)
-    });
+            arr(m)
+        },
+    );
+    r.f(
+        "array:filter($a as array(*), $f as function(item()*) as xs:boolean) as array(*)",
+        |c, a| {
+            let f = fitem(a, 1);
+            let mut m = vec![];
+            for x in &arr_arg(a, 0).members {
+                let r = c.call_item(&f, vec![x.clone()])?;
+                match r.as_slice() {
+                    [Item::Atomic(Atomic::Boolean(true))] => m.push(x.clone()),
+                    [Item::Atomic(Atomic::Boolean(false))] => {}
+                    _ => {
+                        return Err(XError::new(
+                            "XPTY0004",
+                            "array:filter predicate must return a single boolean",
+                        ))
+                    }
+                }
+            }
+            arr(m)
+        },
+    );
     r.f("array:fold-left($a as array(*), $zero as item()*, $f as function(item()*, item()*) as item()*) as item()*", |c, a| {
         let f = fitem(a, 2);
         let mut acc = a[1].clone();
@@ -348,14 +480,19 @@ pub fn register(r: &mut Reg) {
         }
         arr(m)
     });
-    r.f("array:sort($a as array(*)) as array(*)", |c, a| sort_array(c, a, None, None));
-    r.f("array:sort($a as array(*), $coll as xs:string?) as array(*)", |c, a| {
-        let coll = match arg_opt_str(a, 1) {
-            Some(u) => Some(get_collation(c, Some(&u))?),
-            None => None,
-        };
-        sort_array(c, a, coll, None)
+    r.f("array:sort($a as array(*)) as array(*)", |c, a| {
+        sort_array(c, a, None, None)
     });
+    r.f(
+        "array:sort($a as array(*), $coll as xs:string?) as array(*)",
+        |c, a| {
+            let coll = match arg_opt_str(a, 1) {
+                Some(u) => Some(get_collation(c, Some(&u))?),
+                None => None,
+            };
+            sort_array(c, a, coll, None)
+        },
+    );
     r.f("array:sort($a as array(*), $coll as xs:string?, $key as function(item()*) as xs:anyAtomicType*) as array(*)", |c, a| {
         let coll = match arg_opt_str(a, 1) {
             Some(u) => Some(get_collation(c, Some(&u))?),
@@ -392,11 +529,24 @@ fn merge(maps: &[Item], opts: Option<Rc<XMap>>) -> XResult<Seq> {
                 return Err(XError::new("FOJS0005", "Invalid duplicates option"));
             }
             dup = match &v[0] {
-                Item::Atomic(Atomic::String(s, _)) | Item::Atomic(Atomic::Untyped(s)) => s.to_string(),
-                _ => return Err(XError::new("XPTY0004", "duplicates option must be a string")),
+                Item::Atomic(Atomic::String(s, _)) | Item::Atomic(Atomic::Untyped(s)) => {
+                    s.to_string()
+                }
+                _ => {
+                    return Err(XError::new(
+                        "XPTY0004",
+                        "duplicates option must be a string",
+                    ))
+                }
             };
-            if !matches!(dup.as_str(), "use-first" | "use-last" | "combine" | "reject" | "use-any") {
-                return Err(XError::new("FOJS0005", format!("Invalid duplicates option '{}'", dup)));
+            if !matches!(
+                dup.as_str(),
+                "use-first" | "use-last" | "combine" | "reject" | "use-any"
+            ) {
+                return Err(XError::new(
+                    "FOJS0005",
+                    format!("Invalid duplicates option '{}'", dup),
+                ));
             }
         }
     }
@@ -416,7 +566,12 @@ fn merge(maps: &[Item], opts: Option<Rc<XMap>>) -> XResult<Seq> {
                             nv.extend(v.iter().cloned());
                             out.insert(k.clone(), nv);
                         }
-                        _ => return Err(XError::new("FOJS0003", format!("Duplicate key '{}' in map:merge", k.to_str()))),
+                        _ => {
+                            return Err(XError::new(
+                                "FOJS0003",
+                                format!("Duplicate key '{}' in map:merge", k.to_str()),
+                            ))
+                        }
                     }
                 } else {
                     out.insert(k.clone(), v.clone());
@@ -427,8 +582,16 @@ fn merge(maps: &[Item], opts: Option<Rc<XMap>>) -> XResult<Seq> {
     map(out)
 }
 
-pub fn sort_key_compare(a: &[Atomic], b: &[Atomic], coll: &Collation, tz: i16) -> XResult<Ordering> {
-    let cx = CmpCtx { collation: coll, implicit_tz: tz };
+pub fn sort_key_compare(
+    a: &[Atomic],
+    b: &[Atomic],
+    coll: &Collation,
+    tz: i16,
+) -> XResult<Ordering> {
+    let cx = CmpCtx {
+        collation: coll,
+        implicit_tz: tz,
+    };
     for i in 0..a.len().max(b.len()) {
         match (a.get(i), b.get(i)) {
             (None, None) => return Ok(Ordering::Equal),
@@ -459,7 +622,12 @@ pub fn sort_key_compare(a: &[Atomic], b: &[Atomic], coll: &Collation, tz: i16) -
     Ok(Ordering::Equal)
 }
 
-fn sort_fn(c: &mut Ctx, items: &[Item], coll: Option<Collation>, key: Option<Item>) -> XResult<Seq> {
+fn sort_fn(
+    c: &mut Ctx,
+    items: &[Item],
+    coll: Option<Collation>,
+    key: Option<Item>,
+) -> XResult<Seq> {
     let coll = coll.unwrap_or_else(|| c.env.default_collation.clone());
     let mut keyed: Vec<(Vec<Atomic>, Item)> = Vec::with_capacity(items.len());
     for it in items {

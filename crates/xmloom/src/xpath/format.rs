@@ -13,7 +13,9 @@ use std::rc::Rc;
 
 pub fn digit_value(c: char) -> Option<(u32, char)> {
     // returns (value, zero char of family)
-    if let unicode_general_category::GeneralCategory::DecimalNumber = unicode_general_category::get_general_category(c) {
+    if let unicode_general_category::GeneralCategory::DecimalNumber =
+        unicode_general_category::get_general_category(c)
+    {
         // find zero: walk back while category Nd and value decreasing
         let cp = c as u32;
         for v in 0..10u32 {
@@ -30,13 +32,27 @@ pub fn digit_value(c: char) -> Option<(u32, char)> {
 fn is_zero_digit(z: char) -> bool {
     let cp = z as u32;
     // zero digits: Nd char whose numeric value is 0; approximate: Nd and (cp-1) not Nd or start of a run of 10
-    matches!(unicode_general_category::get_general_category(z), unicode_general_category::GeneralCategory::DecimalNumber)
-        && (cp == 0x30 || !matches!(char::from_u32(cp - 1).map(unicode_general_category::get_general_category), Some(unicode_general_category::GeneralCategory::DecimalNumber)) || is_known_zero(cp))
+    matches!(
+        unicode_general_category::get_general_category(z),
+        unicode_general_category::GeneralCategory::DecimalNumber
+    ) && (cp == 0x30
+        || !matches!(
+            char::from_u32(cp - 1).map(unicode_general_category::get_general_category),
+            Some(unicode_general_category::GeneralCategory::DecimalNumber)
+        )
+        || is_known_zero(cp))
 }
 
 fn is_known_zero(cp: u32) -> bool {
     // runs of consecutive Nd digit families: zeros at multiples of 10 from block start
-    const ZEROS: &[u32] = &[0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0, 0x11730, 0x118E0, 0x16A60, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E950];
+    const ZEROS: &[u32] = &[
+        0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66,
+        0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90,
+        0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0,
+        0xFF10, 0x104A0, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650,
+        0x116C0, 0x11730, 0x118E0, 0x16A60, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6,
+        0x1E950,
+    ];
     ZEROS.contains(&cp)
 }
 
@@ -44,22 +60,90 @@ fn to_family(s: &str, zero: char) -> String {
     if zero == '0' {
         return s.to_string();
     }
-    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32(zero as u32 + (c as u32 - '0' as u32)).unwrap_or(c) } else { c }).collect()
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_digit() {
+                char::from_u32(zero as u32 + (c as u32 - '0' as u32)).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 // ---------------- words, roman, alphabetic ----------------
 
-const ONES: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-const ORD_ONES: [&str; 20] = ["zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth"];
-const ORD_TENS: [&str; 10] = ["", "", "twentieth", "thirtieth", "fortieth", "fiftieth", "sixtieth", "seventieth", "eightieth", "ninetieth"];
+const ONES: [&str; 20] = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+];
+const TENS: [&str; 10] = [
+    "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+];
+const ORD_ONES: [&str; 20] = [
+    "zeroth",
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "sixth",
+    "seventh",
+    "eighth",
+    "ninth",
+    "tenth",
+    "eleventh",
+    "twelfth",
+    "thirteenth",
+    "fourteenth",
+    "fifteenth",
+    "sixteenth",
+    "seventeenth",
+    "eighteenth",
+    "nineteenth",
+];
+const ORD_TENS: [&str; 10] = [
+    "",
+    "",
+    "twentieth",
+    "thirtieth",
+    "fortieth",
+    "fiftieth",
+    "sixtieth",
+    "seventieth",
+    "eightieth",
+    "ninetieth",
+];
 
 pub fn words(n: i128, ordinal: bool) -> String {
     if n < 0 {
         return format!("minus {}", words(-n, ordinal));
     }
     if n < 20 {
-        return if ordinal { ORD_ONES[n as usize] } else { ONES[n as usize] }.to_string();
+        return if ordinal {
+            ORD_ONES[n as usize]
+        } else {
+            ONES[n as usize]
+        }
+        .to_string();
     }
     if n < 100 {
         let t = (n / 10) as usize;
@@ -67,14 +151,29 @@ pub fn words(n: i128, ordinal: bool) -> String {
         if o == 0 {
             return if ordinal { ORD_TENS[t] } else { TENS[t] }.to_string();
         }
-        return format!("{} {}", TENS[t], if ordinal { ORD_ONES[o] } else { ONES[o] });
+        return format!(
+            "{} {}",
+            TENS[t],
+            if ordinal { ORD_ONES[o] } else { ONES[o] }
+        );
     }
-    let scales: [(i128, &str); 6] = [(1_000_000_000_000_000_000, "quintillion"), (1_000_000_000_000_000, "quadrillion"), (1_000_000_000_000, "trillion"), (1_000_000_000, "billion"), (1_000_000, "million"), (1000, "thousand")];
+    let scales: [(i128, &str); 6] = [
+        (1_000_000_000_000_000_000, "quintillion"),
+        (1_000_000_000_000_000, "quadrillion"),
+        (1_000_000_000_000, "trillion"),
+        (1_000_000_000, "billion"),
+        (1_000_000, "million"),
+        (1000, "thousand"),
+    ];
     if n < 1000 {
         let h = n / 100;
         let r = n % 100;
         if r == 0 {
-            return format!("{} hundred{}", ONES[h as usize], if ordinal { "th" } else { "" });
+            return format!(
+                "{} hundred{}",
+                ONES[h as usize],
+                if ordinal { "th" } else { "" }
+            );
         }
         return format!("{} hundred and {}", ONES[h as usize], words(r, ordinal));
     }
@@ -83,7 +182,12 @@ pub fn words(n: i128, ordinal: bool) -> String {
             let q = n / v;
             let r = n % v;
             if r == 0 {
-                return format!("{} {}{}", words(q, false), name, if ordinal { "th" } else { "" });
+                return format!(
+                    "{} {}{}",
+                    words(q, false),
+                    name,
+                    if ordinal { "th" } else { "" }
+                );
             }
             let sep = if r < 100 { " and " } else { " " };
             return format!("{} {}{}{}", words(q, false), name, sep, words(r, ordinal));
@@ -96,7 +200,21 @@ pub fn roman(n: i128) -> String {
     if n <= 0 || n >= 5000 {
         return n.to_string();
     }
-    let table = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")];
+    let table = [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
     let mut n = n;
     let mut s = String::new();
     for (v, r) in table {
@@ -140,7 +258,12 @@ pub fn ordinal_suffix(n: i128) -> &'static str {
 }
 
 /// Format an integer according to a format-integer primary token (and modifiers).
-pub fn format_int_token(n: i128, token: &str, ordinal: bool, lang: Option<&str>) -> XResult<String> {
+pub fn format_int_token(
+    n: i128,
+    token: &str,
+    ordinal: bool,
+    lang: Option<&str>,
+) -> XResult<String> {
     let neg = n < 0;
     let a = n.abs();
     let body = match token {
@@ -150,7 +273,11 @@ pub fn format_int_token(n: i128, token: &str, ordinal: bool, lang: Option<&str>)
         "I" => roman(a).to_uppercase(),
         "w" => words(a, ordinal),
         "W" => words(a, ordinal).to_uppercase(),
-        "Ww" => words(a, ordinal).split(' ').map(title).collect::<Vec<_>>().join(" "),
+        "Ww" => words(a, ordinal)
+            .split(' ')
+            .map(title)
+            .collect::<Vec<_>>()
+            .join(" "),
         _ => {
             if let Some(d) = parse_digit_pattern(token)? {
                 let s = format_digits(a, &d);
@@ -189,12 +316,27 @@ pub fn format_int_token(n: i128, token: &str, ordinal: bool, lang: Option<&str>)
             }
         }
     };
-    let body = if ordinal && !token.chars().next().map(|c| c.is_ascii_digit() || digit_value(c).is_some()).unwrap_or(false) && !matches!(token, "w" | "W" | "Ww") { body } else { body };
+    let body = if ordinal
+        && !token
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_digit() || digit_value(c).is_some())
+            .unwrap_or(false)
+        && !matches!(token, "w" | "W" | "Ww")
+    {
+        body
+    } else {
+        body
+    };
     Ok(if neg { format!("-{}", body) } else { body })
 }
 
 fn alpha_greek(n: i128, upper: bool) -> String {
-    let letters: Vec<char> = if upper { "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ".chars().collect() } else { "αβγδεζηθικλμνξοπρστυφχψω".chars().collect() };
+    let letters: Vec<char> = if upper {
+        "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ".chars().collect()
+    } else {
+        "αβγδεζηθικλμνξοπρστυφχψω".chars().collect()
+    };
     let mut n = n;
     let mut s = vec![];
     while n > 0 {
@@ -208,7 +350,9 @@ fn alpha_greek(n: i128, upper: bool) -> String {
 
 fn circled(n: i128, start: u32, count: i128) -> String {
     if n >= 1 && n <= count {
-        char::from_u32(start + n as u32 - 1).map(|c| c.to_string()).unwrap_or(n.to_string())
+        char::from_u32(start + n as u32 - 1)
+            .map(|c| c.to_string())
+            .unwrap_or(n.to_string())
     } else {
         n.to_string()
     }
@@ -243,7 +387,10 @@ pub fn parse_digit_pattern(tok: &str) -> XResult<Option<DigitPattern>> {
         return Ok(None);
     }
     if !has_digit {
-        return Err(XError::new("FODF1310", "Picture contains no mandatory digit"));
+        return Err(XError::new(
+            "FODF1310",
+            "Picture contains no mandatory digit",
+        ));
     }
     let mut zero: Option<char> = None;
     let mut min_digits = 0;
@@ -254,7 +401,10 @@ pub fn parse_digit_pattern(tok: &str) -> XResult<Option<DigitPattern>> {
     for (i, &c) in chars.iter().enumerate() {
         if c == '#' {
             if seen_mandatory {
-                return Err(XError::new("FODF1310", "Optional digit sign after mandatory digit"));
+                return Err(XError::new(
+                    "FODF1310",
+                    "Optional digit sign after mandatory digit",
+                ));
             }
         } else if let Some((_, z)) = digit_value(c) {
             if let Some(zz) = zero {
@@ -269,7 +419,10 @@ pub fn parse_digit_pattern(tok: &str) -> XResult<Option<DigitPattern>> {
         } else {
             // grouping separator
             if i == 0 || i == chars.len() - 1 {
-                return Err(XError::new("FODF1310", "Grouping separator at start or end of picture"));
+                return Err(XError::new(
+                    "FODF1310",
+                    "Grouping separator at start or end of picture",
+                ));
             }
             let prev = chars[i - 1];
             if !(prev == '#' || digit_value(prev).is_some()) {
@@ -291,7 +444,10 @@ pub fn parse_digit_pattern(tok: &str) -> XResult<Option<DigitPattern>> {
     let regular = if !seps.is_empty() {
         let first = seps[0].0;
         let c = seps[0].1;
-        let ok = seps.iter().enumerate().all(|(k, (p, ch))| *p == first * (k + 1) && *ch == c);
+        let ok = seps
+            .iter()
+            .enumerate()
+            .all(|(k, (p, ch))| *p == first * (k + 1) && *ch == c);
         if ok && first > 0 {
             Some((first, c))
         } else {
@@ -300,7 +456,12 @@ pub fn parse_digit_pattern(tok: &str) -> XResult<Option<DigitPattern>> {
     } else {
         None
     };
-    Ok(Some(DigitPattern { zero: zero.unwrap_or('0'), min_digits, groups: seps, regular }))
+    Ok(Some(DigitPattern {
+        zero: zero.unwrap_or('0'),
+        min_digits,
+        groups: seps,
+        regular,
+    }))
 }
 
 pub fn format_digits(n: i128, p: &DigitPattern) -> String {
@@ -342,7 +503,9 @@ pub fn format_integer_picture(n: i128, pic: &str, lang: Option<&str>) -> XResult
     // split off modifier: last ';' not part of the token... format: token (';' modifier)?
     let (tok, modi) = match pic.rfind(';') {
         Some(i) if i > 0 => (&pic[..i], &pic[i + 1..]),
-        Some(0) if pic.len() > 1 => return Err(XError::new("FODF1310", "Empty primary format token")),
+        Some(0) if pic.len() > 1 => {
+            return Err(XError::new("FODF1310", "Empty primary format token"))
+        }
         _ => (pic, ""),
     };
     if tok.is_empty() {
@@ -374,7 +537,10 @@ pub fn format_integer_picture(n: i128, pic: &str, lang: Option<&str>) -> XResult
         _ => {}
     }
     if mchars.next().is_some() {
-        return Err(XError::new("FODF1310", format!("Invalid format modifier '{}'", modi)));
+        return Err(XError::new(
+            "FODF1310",
+            format!("Invalid format modifier '{}'", modi),
+        ));
     }
     format_int_token(n, tok, ordinal, lang)
 }
@@ -398,7 +564,19 @@ pub struct DecimalFormat {
 
 impl Default for DecimalFormat {
     fn default() -> Self {
-        DecimalFormat { decimal_separator: '.', grouping_separator: ',', exponent_separator: 'e', infinity: "Infinity".into(), minus_sign: '-', nan: "NaN".into(), percent: '%', per_mille: '‰', zero_digit: '0', digit: '#', pattern_separator: ';' }
+        DecimalFormat {
+            decimal_separator: '.',
+            grouping_separator: ',',
+            exponent_separator: 'e',
+            infinity: "Infinity".into(),
+            minus_sign: '-',
+            nan: "NaN".into(),
+            percent: '%',
+            per_mille: '‰',
+            zero_digit: '0',
+            digit: '#',
+            pattern_separator: ';',
+        }
     }
 }
 
@@ -431,21 +609,39 @@ struct SubPic {
 }
 
 fn fderr<T>(m: &str) -> XResult<T> {
-    Err(XError::new("FODF1310", format!("Invalid picture string: {}", m)))
+    Err(XError::new(
+        "FODF1310",
+        format!("Invalid picture string: {}", m),
+    ))
 }
 
 fn parse_sub(pic: &str, df: &DecimalFormat) -> XResult<SubPic> {
     let chars: Vec<char> = pic.chars().collect();
     let zero = df.zero_digit as u32;
     let is_digit = |c: char| (c as u32) >= zero && (c as u32) <= zero + 9;
-    let is_active = |c: char| c == df.decimal_separator || c == df.grouping_separator || c == df.digit || c == df.percent || c == df.per_mille || c == df.exponent_separator || is_digit(c);
+    let is_active = |c: char| {
+        c == df.decimal_separator
+            || c == df.grouping_separator
+            || c == df.digit
+            || c == df.percent
+            || c == df.per_mille
+            || c == df.exponent_separator
+            || is_digit(c)
+    };
     // prefix: chars up to first digit/decimal/digit sign (exclude percent etc? percent can be in prefix)
-    let first_mant = chars.iter().position(|&c| is_digit(c) || c == df.digit || c == df.decimal_separator || c == df.grouping_separator);
+    let first_mant = chars.iter().position(|&c| {
+        is_digit(c) || c == df.digit || c == df.decimal_separator || c == df.grouping_separator
+    });
     let first_mant = match first_mant {
         Some(i) => i,
         None => return fderr("no digit or decimal separator"),
     };
-    let last_mant = chars.iter().rposition(|&c| is_digit(c) || c == df.digit || c == df.decimal_separator || c == df.grouping_separator).unwrap();
+    let last_mant = chars
+        .iter()
+        .rposition(|&c| {
+            is_digit(c) || c == df.digit || c == df.decimal_separator || c == df.grouping_separator
+        })
+        .unwrap();
     // exponent: exponent separator followed by digits right after mantissa
     let mut mant_end = last_mant + 1;
     let mut has_exp = false;
@@ -497,12 +693,15 @@ fn parse_sub(pic: &str, df: &DecimalFormat) -> XResult<SubPic> {
     if !mant.iter().any(|&c| is_digit(c) || c == df.digit) {
         return fderr("no digit");
     }
-    let (ip, fp): (Vec<char>, Vec<char>) = match mant.iter().position(|&c| c == df.decimal_separator) {
-        Some(i) => (mant[..i].to_vec(), mant[i + 1..].to_vec()),
-        None => (mant.clone(), vec![]),
-    };
+    let (ip, fp): (Vec<char>, Vec<char>) =
+        match mant.iter().position(|&c| c == df.decimal_separator) {
+            Some(i) => (mant[..i].to_vec(), mant[i + 1..].to_vec()),
+            None => (mant.clone(), vec![]),
+        };
     // grouping adjacent to decimal separator
-    if dsc == 1 && (ip.last() == Some(&df.grouping_separator) || fp.first() == Some(&df.grouping_separator)) {
+    if dsc == 1
+        && (ip.last() == Some(&df.grouping_separator) || fp.first() == Some(&df.grouping_separator))
+    {
         return fderr("grouping separator adjacent to decimal separator");
     }
     for w in mant.windows(2) {
@@ -562,7 +761,21 @@ fn parse_sub(pic: &str, df: &DecimalFormat) -> XResult<SubPic> {
     if has_exp && min_int == 0 && max_frac == 0 {
         min_int = 1;
     }
-    Ok(SubPic { prefix, suffix, int_groups, min_int, frac_groups, min_frac, max_frac, percent: pc > 0, permille: pm > 0, min_exp, has_exp, scale, int_digit_count })
+    Ok(SubPic {
+        prefix,
+        suffix,
+        int_groups,
+        min_int,
+        frac_groups,
+        min_frac,
+        max_frac,
+        percent: pc > 0,
+        permille: pm > 0,
+        min_exp,
+        has_exp,
+        scale,
+        int_digit_count,
+    })
 }
 
 pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<String> {
@@ -571,7 +784,11 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
         return fderr("more than one pattern separator");
     }
     let pos = parse_sub(parts[0], df)?;
-    let neg_pic = if parts.len() == 2 { Some(parse_sub(parts[1], df)?) } else { None };
+    let neg_pic = if parts.len() == 2 {
+        Some(parse_sub(parts[1], df)?)
+    } else {
+        None
+    };
     let f = v.to_f64();
     if v.is_nan() {
         return Ok(df.nan.clone());
@@ -581,8 +798,19 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
         Atomic::Decimal(d) => d.is_neg(),
         _ => f < 0.0 || (f == 0.0 && f.is_sign_negative()),
     };
-    let sp = if negative { neg_pic.as_ref().unwrap_or(&pos) } else { &pos };
-    let (prefix, suffix) = if negative && neg_pic.is_none() { (format!("{}{}", df.minus_sign, pos.prefix), pos.suffix.clone()) } else { (sp.prefix.clone(), sp.suffix.clone()) };
+    let sp = if negative {
+        neg_pic.as_ref().unwrap_or(&pos)
+    } else {
+        &pos
+    };
+    let (prefix, suffix) = if negative && neg_pic.is_none() {
+        (
+            format!("{}{}", df.minus_sign, pos.prefix),
+            pos.suffix.clone(),
+        )
+    } else {
+        (sp.prefix.clone(), sp.suffix.clone())
+    };
     if f.is_infinite() {
         return Ok(format!("{}{}{}", prefix, df.infinity, suffix));
     }
@@ -626,7 +854,10 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
                     exp += 1;
                     continue;
                 }
-                if d.mul(Decimal::from_i128(10)).map(|x| int_digits(&x) == 0).unwrap_or(false) {
+                if d.mul(Decimal::from_i128(10))
+                    .map(|x| int_digits(&x) == 0)
+                    .unwrap_or(false)
+                {
                     d = d.mul(Decimal::from_i128(10)).unwrap();
                     exp -= 1;
                     continue;
@@ -670,7 +901,17 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
     let mut out_i: Vec<char> = vec![];
     let regular = if !sp.int_groups.is_empty() {
         let g = sp.int_groups[0];
-        let ok = g > 0 && sp.int_groups.iter().enumerate().all(|(k, p)| *p == g * (k + 1)) && (sp.int_digit_count.saturating_sub(*sp.int_groups.last().unwrap()) <= g || true);
+        let ok = g > 0
+            && sp
+                .int_groups
+                .iter()
+                .enumerate()
+                .all(|(k, p)| *p == g * (k + 1))
+            && (sp
+                .int_digit_count
+                .saturating_sub(*sp.int_groups.last().unwrap())
+                <= g
+                || true);
         if ok && sp.int_groups.len() >= 1 {
             Some(g)
         } else {
@@ -694,7 +935,16 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
         out_i.push(c);
     }
     out_i.reverse();
-    let mut res: String = out_i.into_iter().map(|c| if c.is_ascii_digit() { char::from_u32(df.zero_digit as u32 + (c as u32 - 48)).unwrap() } else { c }).collect();
+    let mut res: String = out_i
+        .into_iter()
+        .map(|c| {
+            if c.is_ascii_digit() {
+                char::from_u32(df.zero_digit as u32 + (c as u32 - 48)).unwrap()
+            } else {
+                c
+            }
+        })
+        .collect();
     if !fp.is_empty() {
         res.push(df.decimal_separator);
         for (i, c) in fp.chars().enumerate() {
@@ -722,8 +972,29 @@ pub fn format_number(v: &Atomic, picture: &str, df: &DecimalFormat) -> XResult<S
 
 // ---------------- date formatting ----------------
 
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const DAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
 
 fn day_of_week(dt: &DT) -> u32 {
     // 1 = Monday
@@ -741,7 +1012,12 @@ fn iso_week(dt: &DT) -> (i64, i64) {
     let dow = day_of_week(dt) as i64;
     let w = (doy - dow + 10) / 7;
     if w < 1 {
-        let prev = DT { year: dt.year - 1, month: 12, day: 31, ..*dt };
+        let prev = DT {
+            year: dt.year - 1,
+            month: 12,
+            day: 31,
+            ..*dt
+        };
         return iso_week(&prev);
     }
     let days_in_year = if is_leap(dt.year) { 366 } else { 365 };
@@ -759,12 +1035,28 @@ fn week_in_month(dt: &DT) -> i64 {
     let w = (dt.day as i64 + offset - 1) / 7 + 1;
     if w < 1 {
         // belongs to last week of previous month
-        let pm = if dt.month == 1 { DT { year: dt.year - 1, month: 12, day: 31, ..*dt } } else { DT { month: dt.month - 1, day: days_in_month(dt.year, dt.month - 1), ..*dt } };
+        let pm = if dt.month == 1 {
+            DT {
+                year: dt.year - 1,
+                month: 12,
+                day: 31,
+                ..*dt
+            }
+        } else {
+            DT {
+                month: dt.month - 1,
+                day: days_in_month(dt.year, dt.month - 1),
+                ..*dt
+            }
+        };
         return week_in_month(&pm);
     }
     // last days might belong to next month's week 1
     let dim = days_in_month(dt.year, dt.month) as i64;
-    let last = DT { day: dim as u8, ..*dt };
+    let last = DT {
+        day: dim as u8,
+        ..*dt
+    };
     let ldow = day_of_week(&last) as i64;
     if ldow < 4 && dt.day as i64 > dim - ldow {
         return 1;
@@ -775,9 +1067,18 @@ fn week_in_month(dt: &DT) -> i64 {
 pub struct DatePicResult;
 
 /// Format a date/time value with a picture string.
-pub fn format_datetime(dt: &DT, kind: AT, picture: &str, lang: Option<&str>, calendar: Option<&str>, place: Option<&str>) -> XResult<String> {
+pub fn format_datetime(
+    dt: &DT,
+    kind: AT,
+    picture: &str,
+    lang: Option<&str>,
+    calendar: Option<&str>,
+    place: Option<&str>,
+) -> XResult<String> {
     let mut out = String::new();
-    let lang_ok = lang.map(|l| l.is_empty() || l.to_lowercase().starts_with("en")).unwrap_or(true);
+    let lang_ok = lang
+        .map(|l| l.is_empty() || l.to_lowercase().starts_with("en"))
+        .unwrap_or(true);
     if !lang_ok {
         out.push_str("[Language: en]");
     }
@@ -786,10 +1087,48 @@ pub fn format_datetime(dt: &DT, kind: AT, picture: &str, lang: Option<&str>, cal
         if !cal.is_empty() {
             let valid = cal.starts_with("Q{") || crate::xml::parser::is_qname(cal);
             if !valid {
-                return Err(XError::new("FOFD1340", format!("Invalid calendar '{}'", cal)));
+                return Err(XError::new(
+                    "FOFD1340",
+                    format!("Invalid calendar '{}'", cal),
+                ));
             }
-            if !cal.contains(':') && !cal.starts_with("Q{") && !matches!(cal, "AD" | "ISO" | "AH" | "AME" | "AM" | "AP" | "AS" | "BE" | "CB" | "CE" | "CL" | "CS" | "EE" | "FE" | "JE" | "KE" | "KY" | "ME" | "MS" | "NS" | "OS" | "RS" | "SE" | "SH" | "SS" | "TE" | "VE" | "VS") {
-                return Err(XError::new("FOFD1340", format!("Unknown calendar '{}'", cal)));
+            if !cal.contains(':')
+                && !cal.starts_with("Q{")
+                && !matches!(
+                    cal,
+                    "AD" | "ISO"
+                        | "AH"
+                        | "AME"
+                        | "AM"
+                        | "AP"
+                        | "AS"
+                        | "BE"
+                        | "CB"
+                        | "CE"
+                        | "CL"
+                        | "CS"
+                        | "EE"
+                        | "FE"
+                        | "JE"
+                        | "KE"
+                        | "KY"
+                        | "ME"
+                        | "MS"
+                        | "NS"
+                        | "OS"
+                        | "RS"
+                        | "SE"
+                        | "SH"
+                        | "SS"
+                        | "TE"
+                        | "VE"
+                        | "VS"
+                )
+            {
+                return Err(XError::new(
+                    "FOFD1340",
+                    format!("Unknown calendar '{}'", cal),
+                ));
             }
             if !matches!(cal, "AD" | "ISO" | "CE") {
                 out.push_str("[Calendar: AD]");
@@ -807,8 +1146,13 @@ pub fn format_datetime(dt: &DT, kind: AT, picture: &str, lang: Option<&str>, cal
                 i += 2;
                 continue;
             }
-            let end = chars[i..].iter().position(|&x| x == ']').ok_or_else(|| XError::new("FOFD1340", "Unterminated variable marker in picture"))? + i;
-            let marker: String = chars[i + 1..end].iter().filter(|c| !c.is_whitespace()).collect();
+            let end = chars[i..].iter().position(|&x| x == ']').ok_or_else(|| {
+                XError::new("FOFD1340", "Unterminated variable marker in picture")
+            })? + i;
+            let marker: String = chars[i + 1..end]
+                .iter()
+                .filter(|c| !c.is_whitespace())
+                .collect();
             out.push_str(&format_component(dt, kind, &marker)?);
             i = end + 1;
         } else if c == ']' {
@@ -828,7 +1172,9 @@ pub fn format_datetime(dt: &DT, kind: AT, picture: &str, lang: Option<&str>, cal
 
 fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
     let mut mc = marker.chars();
-    let comp = mc.next().ok_or_else(|| XError::new("FOFD1340", "Empty variable marker"))?;
+    let comp = mc
+        .next()
+        .ok_or_else(|| XError::new("FOFD1340", "Empty variable marker"))?;
     let rest: String = mc.collect();
     // split width modifier
     let (pres, width) = match rest.rfind(',') {
@@ -841,7 +1187,10 @@ fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
         if ok {
             Ok(())
         } else {
-            Err(XError::new("FOFD1350", format!("Component [{}] not available for this type", comp)))
+            Err(XError::new(
+                "FOFD1350",
+                format!("Component [{}] not available for this type", comp),
+            ))
         }
     };
     let (minw, maxw) = parse_width(width.as_deref())?;
@@ -888,7 +1237,11 @@ fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
         'P' => {
             need(has_time)?;
             let s = if dt.hour < 12 { "am" } else { "pm" };
-            return Ok(case_name(s, if pres.is_empty() { "n" } else { &pres }, maxw));
+            return Ok(case_name(
+                s,
+                if pres.is_empty() { "n" } else { &pres },
+                maxw,
+            ));
         }
         'm' => {
             need(has_time)?;
@@ -909,9 +1262,18 @@ fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
         'C' => return Ok("ISO".into()),
         'E' => {
             need(has_date)?;
-            return Ok(if dt.year > 0 { "AD".into() } else { "BC".into() });
+            return Ok(if dt.year > 0 {
+                "AD".into()
+            } else {
+                "BC".into()
+            });
         }
-        _ => return Err(XError::new("FOFD1340", format!("Unknown component specifier '{}'", comp))),
+        _ => {
+            return Err(XError::new(
+                "FOFD1340",
+                format!("Unknown component specifier '{}'", comp),
+            ))
+        }
     }
     let default = match comp {
         'F' => "n",
@@ -919,7 +1281,11 @@ fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
         'm' | 's' => "01",
         _ => "1",
     };
-    let pres = if pres.is_empty() { default.to_string() } else { pres };
+    let pres = if pres.is_empty() {
+        default.to_string()
+    } else {
+        pres
+    };
     // names
     let (p0, ord) = match pres.strip_suffix('o') {
         Some(p) if !p.is_empty() => (p.to_string(), true),
@@ -939,14 +1305,30 @@ fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
         };
         return Ok(case_name(&name, &p0, maxw));
     }
-    let mut s = if p0.chars().all(|c| c == '#' || digit_value(c).is_some() || !c.is_alphanumeric()) && p0.chars().any(|c| digit_value(c).is_some()) {
+    let mut s = if p0
+        .chars()
+        .all(|c| c == '#' || digit_value(c).is_some() || !c.is_alphanumeric())
+        && p0.chars().any(|c| digit_value(c).is_some())
+    {
         // digit pattern; for year, the width controls truncation
         let dp = parse_digit_pattern(&p0)?.ok_or_else(|| XError::new("FOFD1340", "bad picture"))?;
         let mut min = dp.min_digits.max(minw.unwrap_or(0));
-        if comp == 'Y' && dp.min_digits == 2 && maxw.is_none() && p0.chars().filter(|c| digit_value(*c).is_some()).count() == 2 {
+        if comp == 'Y'
+            && dp.min_digits == 2
+            && maxw.is_none()
+            && p0.chars().filter(|c| digit_value(*c).is_some()).count() == 2
+        {
             // two-digit year
             let v = value % 100;
-            return Ok(format_digits(v, &DigitPattern { zero: dp.zero, min_digits: 2, groups: vec![], regular: None }));
+            return Ok(format_digits(
+                v,
+                &DigitPattern {
+                    zero: dp.zero,
+                    min_digits: 2,
+                    groups: vec![],
+                    regular: None,
+                },
+            ));
         }
         if let Some(mn) = minw {
             min = mn;
@@ -958,7 +1340,12 @@ fn format_component(dt: &DT, kind: AT, marker: &str) -> XResult<String> {
                 v %= m;
             }
         }
-        let d2 = DigitPattern { zero: dp.zero, min_digits: min.max(if minw.is_some() { min } else { dp.min_digits }), groups: dp.groups.clone(), regular: dp.regular };
+        let d2 = DigitPattern {
+            zero: dp.zero,
+            min_digits: min.max(if minw.is_some() { min } else { dp.min_digits }),
+            groups: dp.groups.clone(),
+            regular: dp.regular,
+        };
         let mut r = format_digits(v, &d2);
         if ord {
             r.push_str(ordinal_suffix(v));
@@ -986,7 +1373,9 @@ fn parse_width(w: Option<&str>) -> XResult<(Option<usize>, Option<usize>)> {
         if s == "*" || s.is_empty() {
             Ok(None)
         } else {
-            let v: usize = s.parse().map_err(|_| XError::new("FOFD1340", "Invalid width modifier"))?;
+            let v: usize = s
+                .parse()
+                .map_err(|_| XError::new("FOFD1340", "Invalid width modifier"))?;
             if v == 0 {
                 return Err(XError::new("FOFD1340", "Invalid width modifier"));
             }
@@ -1024,13 +1413,22 @@ fn case_name(name: &str, pres: &str, maxw: Option<usize>) -> String {
     n
 }
 
-fn format_fraction(frac: Decimal, pres: &str, minw: Option<usize>, maxw: Option<usize>) -> XResult<String> {
+fn format_fraction(
+    frac: Decimal,
+    pres: &str,
+    minw: Option<usize>,
+    maxw: Option<usize>,
+) -> XResult<String> {
     let s = frac.to_string();
     let digits: String = s.split('.').nth(1).unwrap_or("").to_string();
     let pd: Vec<char> = pres.chars().collect();
     let mand = pd.iter().filter(|c| digit_value(**c).is_some()).count();
     let opt = pd.iter().filter(|c| **c == '#').count();
-    let (mut min, mut max) = if pd.len() == 1 && mand == 1 { (1, usize::MAX) } else { (mand, mand + opt) };
+    let (mut min, mut max) = if pd.len() == 1 && mand == 1 {
+        (1, usize::MAX)
+    } else {
+        (mand, mand + opt)
+    };
     if let Some(m) = minw {
         min = m;
     }
@@ -1057,7 +1455,11 @@ fn format_fraction(frac: Decimal, pres: &str, minw: Option<usize>, maxw: Option<
     if d.is_empty() {
         d = "0".into();
     }
-    let zero = pd.iter().find_map(|c| digit_value(*c)).map(|(_, z)| z).unwrap_or('0');
+    let zero = pd
+        .iter()
+        .find_map(|c| digit_value(*c))
+        .map(|(_, z)| z)
+        .unwrap_or('0');
     Ok(to_family(&d, zero))
 }
 
@@ -1068,7 +1470,14 @@ fn format_tz(tz: Option<i16>, comp: char, pres: &str) -> XResult<String> {
     };
     if comp == 'z' {
         let base = format_tz(Some(tz), 'Z', if pres.is_empty() { "00:00" } else { pres })?;
-        return Ok(format!("GMT{}", if tz == 0 && pres.is_empty() { "+00:00".to_string() } else { base }));
+        return Ok(format!(
+            "GMT{}",
+            if tz == 0 && pres.is_empty() {
+                "+00:00".to_string()
+            } else {
+                base
+            }
+        ));
     }
     if pres == "Z" {
         if tz == 0 {
@@ -1107,14 +1516,31 @@ fn format_tz(tz: Option<i16>, comp: char, pres: &str) -> XResult<String> {
     match (digits.len(), sep) {
         (_, Some(sc)) => {
             let hp = p.split(sc).next().unwrap();
-            let hs = if hp.len() >= 2 { format!("{:02}", h) } else { h.to_string() };
+            let hs = if hp.len() >= 2 {
+                format!("{:02}", h)
+            } else {
+                h.to_string()
+            };
             Ok(format!("{}{}{}{:02}", sign, hs, sc, m))
         }
         (1 | 2, None) => {
             if m == 0 {
-                Ok(if digits.len() == 2 { format!("{}{:02}", sign, h) } else { format!("{}{}", sign, h) })
+                Ok(if digits.len() == 2 {
+                    format!("{}{:02}", sign, h)
+                } else {
+                    format!("{}{}", sign, h)
+                })
             } else {
-                Ok(format!("{}{}:{:02}", sign, if digits.len() == 2 { format!("{:02}", h) } else { h.to_string() }, m))
+                Ok(format!(
+                    "{}{}:{:02}",
+                    sign,
+                    if digits.len() == 2 {
+                        format!("{:02}", h)
+                    } else {
+                        h.to_string()
+                    },
+                    m
+                ))
             }
         }
         (3 | 4, None) => {

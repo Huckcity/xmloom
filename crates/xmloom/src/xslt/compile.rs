@@ -30,9 +30,18 @@ fn serr<T>(code: &str, msg: impl Into<String>) -> XResult<T> {
 }
 
 pub fn compile_stylesheet_file(path: &std::path::Path) -> XResult<Rc<Stylesheet>> {
-    let bytes = std::fs::read(path).map_err(|e| XError::new("XTSE0165", format!("Cannot read stylesheet {}: {}", path.display(), e)))?;
+    let bytes = std::fs::read(path).map_err(|e| {
+        XError::new(
+            "XTSE0165",
+            format!("Cannot read stylesheet {}: {}", path.display(), e),
+        )
+    })?;
     let text = decode_bytes(&bytes).map_err(|e| XError::new("XTSE0165", e))?;
-    let opts = CompileOptions { base_uri: Some(crate::uri::path_to_uri(path)), allow_file_access: true, ..Default::default() };
+    let opts = CompileOptions {
+        base_uri: Some(crate::uri::path_to_uri(path)),
+        allow_file_access: true,
+        ..Default::default()
+    };
     compile_stylesheet(&text, &opts)
 }
 
@@ -79,7 +88,9 @@ fn xsl_local(e: &NodeRef) -> Option<Rc<str>> {
 }
 
 fn elem_children(e: &NodeRef) -> Vec<NodeRef> {
-    e.children().filter(|c| c.kind() == NodeKind::Element).collect()
+    e.children()
+        .filter(|c| c.kind() == NodeKind::Element)
+        .collect()
 }
 
 fn get_attr(e: &NodeRef, name: &str) -> Option<String> {
@@ -103,7 +114,13 @@ fn parse_yes_no(v: &str, attr: &str) -> XResult<bool> {
     match v.trim() {
         "yes" | "true" | "1" => Ok(true),
         "no" | "false" | "0" => Ok(false),
-        _ => serr("XTSE0020", format!("Invalid value '{}' for attribute {} (expected yes/no)", v, attr)),
+        _ => serr(
+            "XTSE0020",
+            format!(
+                "Invalid value '{}' for attribute {} (expected yes/no)",
+                v, attr
+            ),
+        ),
     }
 }
 
@@ -137,21 +154,39 @@ pub fn compile_stylesheet(text: &str, opts: &CompileOptions) -> XResult<Rc<Style
 
 impl<'a> Builder<'a> {
     fn load_module_text(&mut self, text: &str, base: Option<String>) -> XResult<NodeRef> {
-        let popts = ParseOptions { base_uri: base.clone(), namespaces: true, load_external: self.opts.allow_file_access, ..Default::default() };
-        let doc = parse_document(text, &popts).map_err(|e| XError::new("XTSE0010", format!("Stylesheet is not well-formed: {}", e)))?;
-        let root = doc.root().children().find(|c| c.kind() == NodeKind::Element).ok_or_else(|| XError::new("XTSE0010", "Stylesheet has no document element"))?;
+        let popts = ParseOptions {
+            base_uri: base.clone(),
+            namespaces: true,
+            load_external: self.opts.allow_file_access,
+            ..Default::default()
+        };
+        let doc = parse_document(text, &popts).map_err(|e| {
+            XError::new("XTSE0010", format!("Stylesheet is not well-formed: {}", e))
+        })?;
+        let root = doc
+            .root()
+            .children()
+            .find(|c| c.kind() == NodeKind::Element)
+            .ok_or_else(|| XError::new("XTSE0010", "Stylesheet has no document element"))?;
         Ok(root)
     }
 
     fn load_module(&mut self, href: &str, base: &str) -> XResult<(NodeRef, String)> {
         let abs = crate::uri::resolve(href, base).unwrap_or_else(|| href.to_string());
-        if let Some(t) = self.opts.modules.get(&abs).or_else(|| self.opts.modules.get(href)) {
+        if let Some(t) = self
+            .opts
+            .modules
+            .get(&abs)
+            .or_else(|| self.opts.modules.get(href))
+        {
             let t = t.clone();
             let r = self.load_module_text(&t, Some(abs.clone()))?;
             return Ok((r, abs));
         }
-        let path = crate::uri::to_file_path(&abs).ok_or_else(|| XError::new("XTSE0165", format!("Cannot load module {}", abs)))?;
-        let bytes = std::fs::read(&path).map_err(|e| XError::new("XTSE0165", format!("Cannot load module {}: {}", abs, e)))?;
+        let path = crate::uri::to_file_path(&abs)
+            .ok_or_else(|| XError::new("XTSE0165", format!("Cannot load module {}", abs)))?;
+        let bytes = std::fs::read(&path)
+            .map_err(|e| XError::new("XTSE0165", format!("Cannot load module {}: {}", abs, e)))?;
         let text = decode_bytes(&bytes).map_err(|e| XError::new("XTSE0165", e))?;
         let r = self.load_module_text(&text, Some(abs.clone()))?;
         Ok((r, abs))
@@ -168,12 +203,19 @@ impl<'a> Builder<'a> {
         self.modules.push(uri.clone());
         self.module_imports.push(vec![]);
         let mut own: Vec<NodeRef> = vec![];
-        let is_ss = is_xsl(root, "stylesheet") || is_xsl(root, "transform") || is_xsl(root, "package");
+        let is_ss =
+            is_xsl(root, "stylesheet") || is_xsl(root, "transform") || is_xsl(root, "package");
         if !is_ss {
             // simplified stylesheet
             if root.attribute(XSL, "version").is_none() {
                 if root.name_ref().map(|q| q.ns_str() == XSL).unwrap_or(false) {
-                    return serr("XTSE0010", format!("Invalid stylesheet document element xsl:{}", root.local_name()));
+                    return serr(
+                        "XTSE0010",
+                        format!(
+                            "Invalid stylesheet document element xsl:{}",
+                            root.local_name()
+                        ),
+                    );
                 }
                 return serr("XTSE0150", "A literal result element used as a stylesheet must have an xsl:version attribute");
             }
@@ -196,18 +238,31 @@ impl<'a> Builder<'a> {
         let p = self.counter;
         self.counter += 1;
         for e in own {
-            self.decls.push(Decl { elem: e, prec: p, module });
+            self.decls.push(Decl {
+                elem: e,
+                prec: p,
+                module,
+            });
         }
         self.stack.pop();
         Ok(module)
     }
 
-    fn collect_own(&mut self, root: &NodeRef, own: &mut Vec<NodeRef>, uri: &str, module: usize) -> XResult<()> {
+    fn collect_own(
+        &mut self,
+        root: &NodeRef,
+        own: &mut Vec<NodeRef>,
+        uri: &str,
+        module: usize,
+    ) -> XResult<()> {
         let mut seen_non_import = false;
         for c in root.children() {
             if c.kind() == NodeKind::Text {
                 if !c.value().trim().is_empty() {
-                    return serr("XTSE0120", "Text is not allowed at the top level of a stylesheet");
+                    return serr(
+                        "XTSE0120",
+                        "Text is not allowed at the top level of a stylesheet",
+                    );
                 }
                 continue;
             }
@@ -223,20 +278,23 @@ impl<'a> Builder<'a> {
                     if seen_non_import {
                         return serr("XTSE0200", "xsl:import must come before other declarations");
                     }
-                    let href = get_attr(&c, "href").ok_or_else(|| XError::new("XTSE0010", "xsl:import requires href"))?;
+                    let href = get_attr(&c, "href")
+                        .ok_or_else(|| XError::new("XTSE0010", "xsl:import requires href"))?;
                     let (r, abs) = self.load_module(&href, &base)?;
                     let m = self.gather(&r, abs)?;
                     self.module_imports[module].push(m);
                 }
                 Some("include") => {
                     seen_non_import = true;
-                    let href = get_attr(&c, "href").ok_or_else(|| XError::new("XTSE0010", "xsl:include requires href"))?;
+                    let href = get_attr(&c, "href")
+                        .ok_or_else(|| XError::new("XTSE0010", "xsl:include requires href"))?;
                     let (r, abs) = self.load_module(&href, &base)?;
                     if self.stack.contains(&abs) {
                         return serr("XTSE0180", format!("Recursive inclusion of {}", abs));
                     }
                     self.stack.push(abs.clone());
-                    if is_xsl(&r, "stylesheet") || is_xsl(&r, "transform") || is_xsl(&r, "package") {
+                    if is_xsl(&r, "stylesheet") || is_xsl(&r, "transform") || is_xsl(&r, "package")
+                    {
                         self.collect_own(&r, own, &abs, module)?;
                     } else {
                         own.push(r.clone());
@@ -246,7 +304,11 @@ impl<'a> Builder<'a> {
                 _ => {
                     seen_non_import = true;
                     // static variables are evaluated immediately so later use-when can see them
-                    if (is_xsl(&c, "variable") || is_xsl(&c, "param")) && get_attr(&c, "static").map(|s| parse_yes_no(&s, "static").unwrap_or(false)).unwrap_or(false) {
+                    if (is_xsl(&c, "variable") || is_xsl(&c, "param"))
+                        && get_attr(&c, "static")
+                            .map(|s| parse_yes_no(&s, "static").unwrap_or(false))
+                            .unwrap_or(false)
+                    {
                         self.eval_static_var(&c)?;
                     }
                     own.push(c);
@@ -257,23 +319,36 @@ impl<'a> Builder<'a> {
     }
 
     fn eval_static_var(&mut self, e: &NodeRef) -> XResult<()> {
-        let name_s = get_attr(e, "name").ok_or_else(|| XError::new("XTSE0010", "static variable requires a name"))?;
+        let name_s = get_attr(e, "name")
+            .ok_or_else(|| XError::new("XTSE0010", "static variable requires a name"))?;
         let sc = self.static_sc(e);
         let name = resolve_qname(&name_s, &sc, false)?;
-        if self.static_vals.contains_key(&name) && is_xsl(e, "param") && self.opts.static_params.iter().any(|(q, _)| *q == name) {
+        if self.static_vals.contains_key(&name)
+            && is_xsl(e, "param")
+            && self.opts.static_params.iter().any(|(q, _)| *q == name)
+        {
             return Ok(());
         }
         if let Some(prev) = self.static_decl.get(&name) {
             let _ = prev;
             if self.static_vals.contains_key(&name) {
-                return serr("XTSE3450", format!("Static variable {} declared more than once", name.lexical()));
+                return serr(
+                    "XTSE3450",
+                    format!("Static variable {} declared more than once", name.lexical()),
+                );
             }
         }
         let v = match get_attr(e, "select") {
             Some(s) => self.static_eval(&s, e)?,
             None => {
-                if get_attr(e, "required").map(|r| parse_yes_no(&r, "required").unwrap_or(false)).unwrap_or(false) {
-                    return serr("XTDE0050", format!("Required static parameter {} not supplied", name.lexical()));
+                if get_attr(e, "required")
+                    .map(|r| parse_yes_no(&r, "required").unwrap_or(false))
+                    .unwrap_or(false)
+                {
+                    return serr(
+                        "XTDE0050",
+                        format!("Required static parameter {} not supplied", name.lexical()),
+                    );
                 }
                 vec![Item::str("")]
             }
@@ -315,7 +390,13 @@ impl<'a> Builder<'a> {
 
     fn static_eval(&self, src: &str, e: &NodeRef) -> XResult<Seq> {
         let sc = self.static_sc(e);
-        let x = crate::xpath::XPath::compile(src, &sc).map_err(|err| if err.is("XPST0008") { XError::new("XPST0008", err.msg) } else { err })?;
+        let x = crate::xpath::XPath::compile(src, &sc).map_err(|err| {
+            if err.is("XPST0008") {
+                XError::new("XPST0008", err.msg)
+            } else {
+                err
+            }
+        })?;
         let denv = DynEnv::new();
         *denv.namespaces.borrow_mut() = sc.namespaces.clone();
         let env = Rc::new(denv);
@@ -325,12 +406,19 @@ impl<'a> Builder<'a> {
             vals.push((*i, self.static_vals[q].clone()));
         }
         vals.sort_by_key(|(i, _)| *i);
-        ctx.globals = vals.into_iter().map(|(_, v)| GlobalSlot::Done(Rc::new(v))).collect();
+        ctx.globals = vals
+            .into_iter()
+            .map(|(_, v)| GlobalSlot::Done(Rc::new(v)))
+            .collect();
         x.evaluate(&mut ctx, None)
     }
 
     fn use_when(&self, e: &NodeRef) -> XResult<bool> {
-        let uw = if xsl_local(e).is_some() { e.attribute("", "use-when") } else { e.attribute(XSL, "use-when") };
+        let uw = if xsl_local(e).is_some() {
+            e.attribute("", "use-when")
+        } else {
+            e.attribute(XSL, "use-when")
+        };
         match uw {
             None => Ok(true),
             Some(a) => {
@@ -396,24 +484,53 @@ impl<'a> Builder<'a> {
             match xsl_local(e).as_deref() {
                 Some("variable") | Some("param") => {
                     let sc = self.static_sc(e);
-                    let name = resolve_qname(&get_attr(e, "name").ok_or_else(|| XError::new("XTSE0010", "variable requires name"))?, &sc, false)?;
-                    global_defs.push((Decl { elem: e.clone(), prec: d.prec, module: d.module }, name));
+                    let name = resolve_qname(
+                        &get_attr(e, "name")
+                            .ok_or_else(|| XError::new("XTSE0010", "variable requires name"))?,
+                        &sc,
+                        false,
+                    )?;
+                    global_defs.push((
+                        Decl {
+                            elem: e.clone(),
+                            prec: d.prec,
+                            module: d.module,
+                        },
+                        name,
+                    ));
                 }
                 Some("function") => {
                     let sc = self.static_sc(e);
-                    let name_s = get_attr(e, "name").ok_or_else(|| XError::new("XTSE0010", "xsl:function requires name"))?;
+                    let name_s = get_attr(e, "name")
+                        .ok_or_else(|| XError::new("XTSE0010", "xsl:function requires name"))?;
                     let name = resolve_qname(&name_s, &sc, false)?;
                     if name.ns.is_none() {
-                        return serr("XTSE0740", format!("Function name {} must be in a namespace", name_s));
+                        return serr(
+                            "XTSE0740",
+                            format!("Function name {} must be in a namespace", name_s),
+                        );
                     }
-                    if matches!(name.ns_str(), XSL | FN_NS | XS | MATH_NS | MAP_NS | ARRAY_NS) || name.ns_str() == "http://www.w3.org/2001/XMLSchema-instance" {
-                        return serr("XTSE0080", format!("Function name {} uses a reserved namespace", name_s));
+                    if matches!(
+                        name.ns_str(),
+                        XSL | FN_NS | XS | MATH_NS | MAP_NS | ARRAY_NS
+                    ) || name.ns_str() == "http://www.w3.org/2001/XMLSchema-instance"
+                    {
+                        return serr(
+                            "XTSE0080",
+                            format!("Function name {} uses a reserved namespace", name_s),
+                        );
                     }
-                    let arity = elem_children(e).iter().filter(|c| is_xsl(c, "param")).count();
+                    let arity = elem_children(e)
+                        .iter()
+                        .filter(|c| is_xsl(c, "param"))
+                        .count();
                     let key = (name.clone(), arity);
                     if let Some(p) = fn_prec.get(&key) {
                         if *p == d.prec {
-                            return serr("XTSE0770", format!("Duplicate function {}#{}", name.lexical(), arity));
+                            return serr(
+                                "XTSE0770",
+                                format!("Duplicate function {}#{}", name.lexical(), arity),
+                            );
                         }
                         if *p > d.prec {
                             continue;
@@ -441,19 +558,32 @@ impl<'a> Builder<'a> {
                     let rp = get_attr(e, "result-prefix").unwrap_or_default();
                     let lookup = |p: &str| -> XResult<String> {
                         if p == "#default" {
-                            return Ok(e.lookup_prefix("").map(|u| u.to_string()).unwrap_or_default());
+                            return Ok(e
+                                .lookup_prefix("")
+                                .map(|u| u.to_string())
+                                .unwrap_or_default());
                         }
-                        e.lookup_prefix(p).map(|u| u.to_string()).ok_or_else(|| XError::new("XTSE0812", format!("Undeclared prefix '{}' in xsl:namespace-alias", p)))
+                        e.lookup_prefix(p).map(|u| u.to_string()).ok_or_else(|| {
+                            XError::new(
+                                "XTSE0812",
+                                format!("Undeclared prefix '{}' in xsl:namespace-alias", p),
+                            )
+                        })
                     };
                     let su = lookup(&sp)?;
                     let ru = lookup(&rp)?;
-                    let rpfx = if rp == "#default" { String::new() } else { rp.clone() };
+                    let rpfx = if rp == "#default" {
+                        String::new()
+                    } else {
+                        rp.clone()
+                    };
                     self.ns_alias.insert(su, (rpfx, ru));
                 }
                 Some("accumulator") => {
                     let sc = self.static_sc(e);
                     if let Some(n) = get_attr(e, "name") {
-                        self.accumulator_names.insert(resolve_qname(&n, &sc, false)?);
+                        self.accumulator_names
+                            .insert(resolve_qname(&n, &sc, false)?);
                     }
                 }
                 Some("mode") => {
@@ -471,14 +601,18 @@ impl<'a> Builder<'a> {
             match chosen.get(name) {
                 Some((_, p)) if *p > d.prec => {}
                 Some((_, p)) if *p == d.prec => {
-                    return serr("XTSE0630", format!("Duplicate global variable {}", name.lexical()));
+                    return serr(
+                        "XTSE0630",
+                        format!("Duplicate global variable {}", name.lexical()),
+                    );
                 }
                 _ => {
                     chosen.insert(name.clone(), (i, d.prec));
                 }
             }
         }
-        let mut order: Vec<(usize, QName)> = chosen.iter().map(|(q, (i, _))| (*i, q.clone())).collect();
+        let mut order: Vec<(usize, QName)> =
+            chosen.iter().map(|(q, (i, _))| (*i, q.clone())).collect();
         order.sort_by_key(|(i, _)| *i);
         for (gi, (_, q)) in order.iter().enumerate() {
             self.globals.insert(q.clone(), gi);
@@ -504,25 +638,51 @@ impl<'a> Builder<'a> {
         }
         // other declarations
         let mut template_order = 0usize;
-        let mut output_seen: HashMap<Option<QName>, (i32, HashMap<String, String>)> = HashMap::new();
+        let mut output_seen: HashMap<Option<QName>, (i32, HashMap<String, String>)> =
+            HashMap::new();
         for d in decls.iter() {
             let e = &d.elem;
             let local = match xsl_local(e) {
                 Some(l) => l,
                 None => {
-                    if e.name_ref().map(|q| q.ns.is_none()).unwrap_or(true) && e.parent().map(|p| p.kind() == NodeKind::Document).unwrap_or(false) {
+                    if e.name_ref().map(|q| q.ns.is_none()).unwrap_or(true)
+                        && e.parent()
+                            .map(|p| p.kind() == NodeKind::Document)
+                            .unwrap_or(false)
+                    {
                         // simplified stylesheet: template match="/"
                         let mut scope = VarScope::new();
                         let body = self.compile_lre(e, &base, &mut scope)?;
                         let sc = self.sc_for(e, &base);
                         let pat = compile_pattern("/", &sc, &mut VarScope::new())?;
-                        ss.templates.push(Template { pattern: Some(pat), priority: -0.5, precedence: d.prec, order: template_order, name: None, modes: vec![None], all_modes: false, params: vec![], body: vec![body], frame_size: scope.frame_size(), as_type: None, context_item_absent: false, context_item_type: None, module: d.module });
+                        ss.templates.push(Template {
+                            pattern: Some(pat),
+                            priority: -0.5,
+                            precedence: d.prec,
+                            order: template_order,
+                            name: None,
+                            modes: vec![None],
+                            all_modes: false,
+                            params: vec![],
+                            body: vec![body],
+                            frame_size: scope.frame_size(),
+                            as_type: None,
+                            context_item_absent: false,
+                            context_item_type: None,
+                            module: d.module,
+                        });
                         template_order += 1;
                         continue;
                     }
                     // user-defined data elements are allowed if namespaced
                     if e.name_ref().map(|q| q.ns.is_none()).unwrap_or(true) {
-                        return serr("XTSE0130", format!("Top-level element {} must be in a namespace", e.name().unwrap().lexical()));
+                        return serr(
+                            "XTSE0130",
+                            format!(
+                                "Top-level element {} must be in a namespace",
+                                e.name().unwrap().lexical()
+                            ),
+                        );
                     }
                     continue;
                 }
@@ -534,7 +694,10 @@ impl<'a> Builder<'a> {
                     if let Some(n) = &t.name {
                         if let Some(&prev) = ss.named.get(n) {
                             if ss.templates[prev].precedence == d.prec {
-                                return serr("XTSE0660", format!("Duplicate named template {}", n.lexical()));
+                                return serr(
+                                    "XTSE0660",
+                                    format!("Duplicate named template {}", n.lexical()),
+                                );
                             }
                             if ss.templates[prev].precedence > d.prec {
                                 ss.templates.push(t.clone());
@@ -548,26 +711,48 @@ impl<'a> Builder<'a> {
                     }
                     ss.templates.push(t);
                 }
-                "variable" | "param" | "function" | "import" | "include" | "namespace-alias" | "use-package" | "expose" | "accept" | "override" => {}
+                "variable" | "param" | "function" | "import" | "include" | "namespace-alias"
+                | "use-package" | "expose" | "accept" | "override" => {}
                 "key" => {
                     let sc = self.sc_for(e, &base);
-                    let name = resolve_qname(&get_attr(e, "name").ok_or_else(|| XError::new("XTSE0010", "xsl:key requires name"))?, &sc, false)?;
+                    let name = resolve_qname(
+                        &get_attr(e, "name")
+                            .ok_or_else(|| XError::new("XTSE0010", "xsl:key requires name"))?,
+                        &sc,
+                        false,
+                    )?;
                     let mut scope = VarScope::new();
-                    let m = get_attr(e, "match").ok_or_else(|| XError::new("XTSE0010", "xsl:key requires match"))?;
+                    let m = get_attr(e, "match")
+                        .ok_or_else(|| XError::new("XTSE0010", "xsl:key requires match"))?;
                     let pattern = compile_pattern(&m, &sc, &mut scope)?;
                     let use_expr = match get_attr(e, "use") {
                         Some(u) => Some(parse_xpath(&u, &sc, &mut scope)?),
                         None => None,
                     };
-                    let body = if use_expr.is_none() { Some(self.compile_body(e, &base, &mut scope)?) } else { None };
-                    if use_expr.is_some() && e.children().any(|c| c.kind() == NodeKind::Element || (c.kind() == NodeKind::Text && !c.value().trim().is_empty())) {
-                        return serr("XTSE1205", "xsl:key must not have both a use attribute and content");
+                    let body = if use_expr.is_none() {
+                        Some(self.compile_body(e, &base, &mut scope)?)
+                    } else {
+                        None
+                    };
+                    if use_expr.is_some()
+                        && e.children().any(|c| {
+                            c.kind() == NodeKind::Element
+                                || (c.kind() == NodeKind::Text && !c.value().trim().is_empty())
+                        })
+                    {
+                        return serr(
+                            "XTSE1205",
+                            "xsl:key must not have both a use attribute and content",
+                        );
                     }
                     if use_expr.is_none() && body.as_ref().map(|b| b.is_empty()).unwrap_or(true) {
                         return serr("XTSE1205", "xsl:key requires a use attribute or content");
                     }
                     let collation = get_attr(e, "collation");
-                    let composite = get_attr(e, "composite").map(|v| parse_yes_no(&v, "composite")).transpose()?.unwrap_or(false);
+                    let composite = get_attr(e, "composite")
+                        .map(|v| parse_yes_no(&v, "composite"))
+                        .transpose()?
+                        .unwrap_or(false);
                     let list = ss.keys.entry(name).or_default();
                     if let Some(first) = list.first() {
                         if first.collation != collation {
@@ -577,7 +762,14 @@ impl<'a> Builder<'a> {
                             return serr("XTSE1222", "All xsl:key declarations with the same name must have the same composite value");
                         }
                     }
-                    list.push(KeyDef { pattern, use_expr, body, frame_size: scope.frame_size(), collation, composite });
+                    list.push(KeyDef {
+                        pattern,
+                        use_expr,
+                        body,
+                        frame_size: scope.frame_size(),
+                        collation,
+                        composite,
+                    });
                 }
                 "output" => {
                     let sc = self.static_sc(e);
@@ -585,7 +777,9 @@ impl<'a> Builder<'a> {
                         Some(n) => Some(resolve_qname(&n, &sc, false)?),
                         None => None,
                     };
-                    let entry = output_seen.entry(name.clone()).or_insert((d.prec, HashMap::new()));
+                    let entry = output_seen
+                        .entry(name.clone())
+                        .or_insert((d.prec, HashMap::new()));
                     if let Some(pd) = get_attr(e, "parameter-document") {
                         let base = e.base_uri().unwrap_or_default();
                         let abs = crate::uri::resolve(&pd, &base).unwrap_or(pd.clone());
@@ -598,7 +792,10 @@ impl<'a> Builder<'a> {
                         }
                         let k = an.local.to_string();
                         let v = a.value().to_string();
-                        if k == "cdata-section-elements" || k == "suppress-indentation" || k == "use-character-maps" {
+                        if k == "cdata-section-elements"
+                            || k == "suppress-indentation"
+                            || k == "use-character-maps"
+                        {
                             // accumulate as resolved EQNames
                             let mut resolved = vec![];
                             for tok in v.split_whitespace() {
@@ -614,7 +811,10 @@ impl<'a> Builder<'a> {
                         }
                         if let Some(prev) = entry.1.get(&k) {
                             if *prev != v && entry.0 == d.prec {
-                                return serr("XTSE1560", format!("Conflicting values for output attribute {}", k));
+                                return serr(
+                                    "XTSE1560",
+                                    format!("Conflicting values for output attribute {}", k),
+                                );
                             }
                             if entry.0 > d.prec {
                                 continue;
@@ -639,9 +839,14 @@ impl<'a> Builder<'a> {
                         let v = a.value();
                         let ch = || -> XResult<char> {
                             let mut it = v.chars();
-                            let c = it.next().ok_or_else(|| XError::new("XTSE0020", "empty decimal-format character"))?;
+                            let c = it.next().ok_or_else(|| {
+                                XError::new("XTSE0020", "empty decimal-format character")
+                            })?;
                             if it.next().is_some() {
-                                return serr("XTSE0020", format!("decimal-format {} must be a single character", an));
+                                return serr(
+                                    "XTSE0020",
+                                    format!("decimal-format {} must be a single character", an),
+                                );
                             }
                             Ok(c)
                         };
@@ -649,8 +854,13 @@ impl<'a> Builder<'a> {
                         match &*an {
                             "decimal-separator" => {
                                 let c = ch()?;
-                                if !prev_same(df.decimal_separator, defaults.decimal_separator) && df.decimal_separator != c {
-                                    return serr("XTSE1290", "Conflicting decimal-format declarations");
+                                if !prev_same(df.decimal_separator, defaults.decimal_separator)
+                                    && df.decimal_separator != c
+                                {
+                                    return serr(
+                                        "XTSE1290",
+                                        "Conflicting decimal-format declarations",
+                                    );
                                 }
                                 df.decimal_separator = c
                             }
@@ -663,8 +873,14 @@ impl<'a> Builder<'a> {
                             "per-mille" => df.per_mille = ch()?,
                             "zero-digit" => {
                                 let c = ch()?;
-                                if crate::xpath::format::digit_value(c).map(|(v, _)| v != 0).unwrap_or(true) {
-                                    return serr("XTSE1295", "zero-digit must be a digit with value zero");
+                                if crate::xpath::format::digit_value(c)
+                                    .map(|(v, _)| v != 0)
+                                    .unwrap_or(true)
+                                {
+                                    return serr(
+                                        "XTSE1295",
+                                        "zero-digit must be a digit with value zero",
+                                    );
                                 }
                                 df.zero_digit = c
                             }
@@ -674,7 +890,16 @@ impl<'a> Builder<'a> {
                         }
                     }
                     // distinct characters check
-                    let chars = [df.decimal_separator, df.grouping_separator, df.percent, df.per_mille, df.zero_digit, df.digit, df.pattern_separator, df.exponent_separator];
+                    let chars = [
+                        df.decimal_separator,
+                        df.grouping_separator,
+                        df.percent,
+                        df.per_mille,
+                        df.zero_digit,
+                        df.digit,
+                        df.pattern_separator,
+                        df.exponent_separator,
+                    ];
                     let mut set = HashSet::new();
                     for c in chars {
                         if !set.insert(c) {
@@ -686,11 +911,16 @@ impl<'a> Builder<'a> {
                 "strip-space" | "preserve-space" => {
                     let sc = self.static_sc(e);
                     let strip = &*local == "strip-space";
-                    for tok in get_attr(e, "elements").unwrap_or_default().split_whitespace() {
+                    for tok in get_attr(e, "elements")
+                        .unwrap_or_default()
+                        .split_whitespace()
+                    {
                         let (nt, prio) = if tok == "*" {
                             (NameTest::Any, -0.5)
                         } else if let Some(p) = tok.strip_suffix(":*") {
-                            let u = sc.namespaces.get(p).cloned().ok_or_else(|| XError::new("XTSE0280", format!("Undeclared prefix {}", p)))?;
+                            let u = sc.namespaces.get(p).cloned().ok_or_else(|| {
+                                XError::new("XTSE0280", format!("Undeclared prefix {}", p))
+                            })?;
                             (NameTest::AnyLocal(Some(Rc::from(u.as_str()))), -0.25)
                         } else if let Some(l) = tok.strip_prefix("*:") {
                             (NameTest::AnyNs(Rc::from(l)), -0.25)
@@ -699,7 +929,14 @@ impl<'a> Builder<'a> {
                             if &rest[ei + 1..] == "*" {
                                 (NameTest::AnyLocal(Some(Rc::from(&rest[..ei]))), -0.25)
                             } else {
-                                (NameTest::Name(QName::new(None, Some(&rest[..ei]), &rest[ei + 1..])), 0.0)
+                                (
+                                    NameTest::Name(QName::new(
+                                        None,
+                                        Some(&rest[..ei]),
+                                        &rest[ei + 1..],
+                                    )),
+                                    0.0,
+                                )
                             }
                         } else {
                             let q = resolve_qname(tok, &sc, true)?;
@@ -730,11 +967,17 @@ impl<'a> Builder<'a> {
                             let i = self.compile_instr(&c, &base, &mut scope)?;
                             parts.push(AttrSetPart::Attr(i));
                         } else {
-                            return serr("XTSE0010", "xsl:attribute-set may contain only xsl:attribute");
+                            return serr(
+                                "XTSE0010",
+                                "xsl:attribute-set may contain only xsl:attribute",
+                            );
                         }
                     }
                     let fs = scope.frame_size();
-                    let ent = ss.attribute_sets.entry(name).or_insert(AttrSet { parts: vec![], frame_size: 0 });
+                    let ent = ss.attribute_sets.entry(name).or_insert(AttrSet {
+                        parts: vec![],
+                        frame_size: 0,
+                    });
                     ent.parts.extend(parts);
                     ent.frame_size = ent.frame_size.max(fs);
                 }
@@ -756,9 +999,14 @@ impl<'a> Builder<'a> {
                         if is_xsl(&c, "output-character") {
                             let ch = get_attr(&c, "character").unwrap_or_default();
                             let mut it = ch.chars();
-                            let k = it.next().ok_or_else(|| XError::new("XTSE0020", "output-character requires a character"))?;
+                            let k = it.next().ok_or_else(|| {
+                                XError::new("XTSE0020", "output-character requires a character")
+                            })?;
                             if it.next().is_some() {
-                                return serr("XTSE0020", "output-character must be a single character");
+                                return serr(
+                                    "XTSE0020",
+                                    "output-character must be a single character",
+                                );
                             }
                             m.insert(k, get_attr(&c, "string").unwrap_or_default());
                         }
@@ -780,7 +1028,16 @@ impl<'a> Builder<'a> {
                     }
                     md.declared = true;
                     if let Some(v) = get_attr(e, "on-no-match") {
-                        if !matches!(v.trim(), "deep-copy" | "shallow-copy" | "deep-skip" | "shallow-skip" | "text-only-copy" | "fail" | "shallow-copy-all") {
+                        if !matches!(
+                            v.trim(),
+                            "deep-copy"
+                                | "shallow-copy"
+                                | "deep-skip"
+                                | "shallow-skip"
+                                | "text-only-copy"
+                                | "fail"
+                                | "shallow-copy-all"
+                        ) {
                             return serr("XTSE0020", format!("Invalid on-no-match value '{}'", v));
                         }
                         md.on_no_match = v.trim().to_string();
@@ -802,7 +1059,13 @@ impl<'a> Builder<'a> {
                     let sc = self.sc_for(e, &base);
                     let name = resolve_qname(&get_attr(e, "name").unwrap_or_default(), &sc, false)?;
                     let mut scope = VarScope::new();
-                    let initial = parse_xpath(&get_attr(e, "initial-value").ok_or_else(|| XError::new("XTSE0010", "accumulator requires initial-value"))?, &sc, &mut scope)?;
+                    let initial = parse_xpath(
+                        &get_attr(e, "initial-value").ok_or_else(|| {
+                            XError::new("XTSE0010", "accumulator requires initial-value")
+                        })?,
+                        &sc,
+                        &mut scope,
+                    )?;
                     let as_type = match get_attr(e, "as") {
                         Some(t) => Some(parse_sequence_type(&t, &sc)?),
                         None => None,
@@ -811,27 +1074,52 @@ impl<'a> Builder<'a> {
                     for c in elem_children(e) {
                         if is_xsl(&c, "accumulator-rule") {
                             let csc = self.sc_for(&c, &base);
-                            let pat = compile_pattern(&get_attr(&c, "match").unwrap_or_default(), &csc, &mut scope)?;
-                            let post = get_attr(&c, "phase").map(|p| p.trim() == "end").unwrap_or(false);
+                            let pat = compile_pattern(
+                                &get_attr(&c, "match").unwrap_or_default(),
+                                &csc,
+                                &mut scope,
+                            )?;
+                            let post = get_attr(&c, "phase")
+                                .map(|p| p.trim() == "end")
+                                .unwrap_or(false);
                             let m = scope.mark();
                             let slot = scope.declare(QName::local("value"));
                             let val = match get_attr(&c, "select") {
-                                Some(s) => VarValue::Select(parse_xpath(&s, &csc, &mut scope)?, None),
-                                None => VarValue::Seq(self.compile_body(&c, &base, &mut scope)?, SeqType::any()),
+                                Some(s) => {
+                                    VarValue::Select(parse_xpath(&s, &csc, &mut scope)?, None)
+                                }
+                                None => VarValue::Seq(
+                                    self.compile_body(&c, &base, &mut scope)?,
+                                    SeqType::any(),
+                                ),
                             };
                             scope.release(m);
                             rules.push((pat, post, val, slot));
                         }
                     }
-                    ss.accumulators.insert(name.clone(), Accumulator { name, initial, rules, frame_size: scope.frame_size(), as_type });
+                    ss.accumulators.insert(
+                        name.clone(),
+                        Accumulator {
+                            name,
+                            initial,
+                            rules,
+                            frame_size: scope.frame_size(),
+                            as_type,
+                        },
+                    );
                 }
-                "import-schema" => return serr("XTSE1650", "Schema-aware processing is not supported"),
+                "import-schema" => {
+                    return serr("XTSE1650", "Schema-aware processing is not supported")
+                }
                 "package" | "stylesheet" | "transform" => {}
                 other => {
                     if self.version > 3.0 {
                         continue;
                     }
-                    return serr("XTSE0010", format!("Unknown top-level XSLT element xsl:{}", other));
+                    return serr(
+                        "XTSE0010",
+                        format!("Unknown top-level XSLT element xsl:{}", other),
+                    );
                 }
             }
         }
@@ -852,21 +1140,43 @@ impl<'a> Builder<'a> {
             };
             let modes: Vec<Option<QName>> = if t.all_modes { vec![] } else { t.modes.clone() };
             for alt in alternatives(&pat.expr) {
-                let prio = if t.priority.is_nan() { default_priority(&alt) } else { t.priority };
-                let rule = Rule { template: ti, pattern: alt.clone(), priority: prio, precedence: t.precedence, order: t.order };
+                let prio = if t.priority.is_nan() {
+                    default_priority(&alt)
+                } else {
+                    t.priority
+                };
+                let rule = Rule {
+                    template: ti,
+                    pattern: alt.clone(),
+                    priority: prio,
+                    precedence: t.precedence,
+                    order: t.order,
+                };
                 if t.all_modes {
                     // registered later into every mode
-                    ss.modes.entry(Some(QName::new(None, Some("#all"), "#all"))).or_default().rules.push(rule.clone());
+                    ss.modes
+                        .entry(Some(QName::new(None, Some("#all"), "#all")))
+                        .or_default()
+                        .rules
+                        .push(rule.clone());
                 } else {
                     for m in &modes {
                         seen_modes.insert(m.clone());
-                        ss.modes.entry(m.clone()).or_default().rules.push(rule.clone());
+                        ss.modes
+                            .entry(m.clone())
+                            .or_default()
+                            .rules
+                            .push(rule.clone());
                     }
                 }
             }
         }
         let all_key = Some(QName::new(None, Some("#all"), "#all"));
-        let all_rules = ss.modes.remove(&all_key).map(|m| m.rules).unwrap_or_default();
+        let all_rules = ss
+            .modes
+            .remove(&all_key)
+            .map(|m| m.rules)
+            .unwrap_or_default();
         ss.modes.entry(None).or_default();
         if let Some(dm) = ss.default_mode.clone() {
             ss.modes.entry(Some(dm)).or_default();
@@ -874,10 +1184,21 @@ impl<'a> Builder<'a> {
         for (_, md) in ss.modes.iter_mut() {
             md.rules.extend(all_rules.iter().cloned());
             // sort by precedence desc, priority desc, order desc
-            md.rules.sort_by(|a, b| b.precedence.cmp(&a.precedence).then(b.priority.partial_cmp(&a.priority).unwrap_or(std::cmp::Ordering::Equal)).then(b.order.cmp(&a.order)));
+            md.rules.sort_by(|a, b| {
+                b.precedence
+                    .cmp(&a.precedence)
+                    .then(
+                        b.priority
+                            .partial_cmp(&a.priority)
+                            .unwrap_or(std::cmp::Ordering::Equal),
+                    )
+                    .then(b.order.cmp(&a.order))
+            });
             for (ri, r) in md.rules.iter().enumerate() {
                 match index_hint(&r.pattern) {
-                    Some((k, Some(name))) => md.buckets.entry((k as u8, name)).or_default().push(ri),
+                    Some((k, Some(name))) => {
+                        md.buckets.entry((k as u8, name)).or_default().push(ri)
+                    }
                     Some((k, None)) => md.kind_buckets.entry(k as u8).or_default().push(ri),
                     None => md.generic.push(ri),
                 }
@@ -914,7 +1235,13 @@ impl<'a> Builder<'a> {
     }
 
     // ------------------------------------------------------------------
-    fn compile_global(&mut self, e: &NodeRef, name: QName, prec: i32, base: &StaticContext) -> XResult<GlobalVar> {
+    fn compile_global(
+        &mut self,
+        e: &NodeRef,
+        name: QName,
+        prec: i32,
+        base: &StaticContext,
+    ) -> XResult<GlobalVar> {
         let sc = self.sc_for(e, base);
         let mut scope = VarScope::new();
         let is_param = is_xsl(e, "param");
@@ -922,21 +1249,50 @@ impl<'a> Builder<'a> {
             Some(t) => Some(parse_sequence_type(&t, &sc)?),
             None => None,
         };
-        let required = get_attr(e, "required").map(|v| parse_yes_no(&v, "required")).transpose()?.unwrap_or(false);
+        let required = get_attr(e, "required")
+            .map(|v| parse_yes_no(&v, "required"))
+            .transpose()?
+            .unwrap_or(false);
         let value = self.var_value(e, &sc, base, &mut scope, as_type.clone())?;
         if required && !matches!(value, VarValue::Empty(_)) {
-            return serr("XTSE0010", "A required parameter must not have a default value");
+            return serr(
+                "XTSE0010",
+                "A required parameter must not have a default value",
+            );
         }
         let static_value = self.static_vals.get(&name).map(|v| Rc::new(v.clone()));
-        Ok(GlobalVar { name, value, frame_size: scope.frame_size(), is_param, required, as_type, precedence: prec, static_value })
+        Ok(GlobalVar {
+            name,
+            value,
+            frame_size: scope.frame_size(),
+            is_param,
+            required,
+            as_type,
+            precedence: prec,
+            static_value,
+        })
     }
 
-    fn var_value(&mut self, e: &NodeRef, sc: &StaticContext, base: &StaticContext, scope: &mut VarScope, as_type: Option<SeqType>) -> XResult<VarValue> {
-        let has_content = e.children().any(|c| c.kind() == NodeKind::Element || (c.kind() == NodeKind::Text && (!c.value().trim().is_empty() || is_preserved(&c))));
+    fn var_value(
+        &mut self,
+        e: &NodeRef,
+        sc: &StaticContext,
+        base: &StaticContext,
+        scope: &mut VarScope,
+        as_type: Option<SeqType>,
+    ) -> XResult<VarValue> {
+        let has_content = e.children().any(|c| {
+            c.kind() == NodeKind::Element
+                || (c.kind() == NodeKind::Text
+                    && (!c.value().trim().is_empty() || is_preserved(&c)))
+        });
         match get_attr(e, "select") {
             Some(s) => {
                 if has_content {
-                    return serr("XTSE0620", "Variable must not have both a select attribute and content");
+                    return serr(
+                        "XTSE0620",
+                        "Variable must not have both a select attribute and content",
+                    );
                 }
                 Ok(VarValue::Select(parse_xpath(&s, sc, scope)?, as_type))
             }
@@ -953,7 +1309,12 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn compile_function(&mut self, e: &NodeRef, prec: i32, base: &StaticContext) -> XResult<UserFunction> {
+    fn compile_function(
+        &mut self,
+        e: &NodeRef,
+        prec: i32,
+        base: &StaticContext,
+    ) -> XResult<UserFunction> {
         let sc = self.sc_for(e, base);
         let name = resolve_qname(&get_attr(e, "name").unwrap(), &sc, false)?;
         let mut scope = VarScope::new();
@@ -965,10 +1326,18 @@ impl<'a> Builder<'a> {
                 if !names.insert(pn.clone()) {
                     return serr("XTSE0580", format!("Duplicate parameter {}", pn.lexical()));
                 }
-                if get_attr(&c, "select").is_some() || c.children().any(|x| x.kind() == NodeKind::Element) {
-                    return serr("XTSE0760", "Function parameters must not have default values");
+                if get_attr(&c, "select").is_some()
+                    || c.children().any(|x| x.kind() == NodeKind::Element)
+                {
+                    return serr(
+                        "XTSE0760",
+                        "Function parameters must not have default values",
+                    );
                 }
-                if get_attr(&c, "required").map(|v| v.trim() == "no").unwrap_or(false) {
+                if get_attr(&c, "required")
+                    .map(|v| v.trim() == "no")
+                    .unwrap_or(false)
+                {
                     return serr("XTSE0020", "Function parameters are always required");
                 }
                 let t = match get_attr(&c, "as") {
@@ -984,11 +1353,29 @@ impl<'a> Builder<'a> {
             None => SeqType::any(),
         };
         let body = self.compile_body_skip(e, base, &mut scope, &["param"])?;
-        let cache = get_attr(e, "cache").map(|v| parse_yes_no(&v, "cache")).transpose()?.unwrap_or(false);
-        Ok(UserFunction { name, params, ret, body, frame_size: scope.frame_size(), precedence: prec, cache })
+        let cache = get_attr(e, "cache")
+            .map(|v| parse_yes_no(&v, "cache"))
+            .transpose()?
+            .unwrap_or(false);
+        Ok(UserFunction {
+            name,
+            params,
+            ret,
+            body,
+            frame_size: scope.frame_size(),
+            precedence: prec,
+            cache,
+        })
     }
 
-    fn compile_template(&mut self, e: &NodeRef, prec: i32, order: usize, module: usize, base: &StaticContext) -> XResult<Template> {
+    fn compile_template(
+        &mut self,
+        e: &NodeRef,
+        prec: i32,
+        order: usize,
+        module: usize,
+        base: &StaticContext,
+    ) -> XResult<Template> {
         let sc = self.sc_for(e, base);
         let name = match get_attr(e, "name") {
             Some(n) => Some(resolve_qname(&n, &sc, false)?),
@@ -1000,13 +1387,23 @@ impl<'a> Builder<'a> {
             None => None,
         };
         if pattern.is_none() && name.is_none() {
-            return serr("XTSE0500", "xsl:template requires a match or name attribute");
+            return serr(
+                "XTSE0500",
+                "xsl:template requires a match or name attribute",
+            );
         }
-        if pattern.is_none() && (get_attr(e, "mode").is_some() || get_attr(e, "priority").is_some()) {
-            return serr("XTSE0500", "mode/priority not allowed on a template without match");
+        if pattern.is_none() && (get_attr(e, "mode").is_some() || get_attr(e, "priority").is_some())
+        {
+            return serr(
+                "XTSE0500",
+                "mode/priority not allowed on a template without match",
+            );
         }
         let priority = match get_attr(e, "priority") {
-            Some(p) => p.trim().parse::<f64>().map_err(|_| XError::new("XTSE0530", format!("Invalid priority '{}'", p)))?,
+            Some(p) => p
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| XError::new("XTSE0530", format!("Invalid priority '{}'", p)))?,
             None => f64::NAN,
         };
         let mut modes = vec![];
@@ -1061,7 +1458,10 @@ impl<'a> Builder<'a> {
             }
             let p = self.compile_param(&c, base, &mut scope)?;
             if !seen_names.insert(p.name.clone()) {
-                return serr("XTSE0580", format!("Duplicate parameter {}", p.name.lexical()));
+                return serr(
+                    "XTSE0580",
+                    format!("Duplicate parameter {}", p.name.lexical()),
+                );
             }
             params.push(p);
         }
@@ -1070,44 +1470,103 @@ impl<'a> Builder<'a> {
             None => None,
         };
         let body = self.compile_body_skip(e, base, &mut scope, &["param", "context-item"])?;
-        Ok(Template { pattern, priority, precedence: prec, order, name, modes, all_modes, params, body, frame_size: scope.frame_size(), as_type, context_item_absent, context_item_type, module })
+        Ok(Template {
+            pattern,
+            priority,
+            precedence: prec,
+            order,
+            name,
+            modes,
+            all_modes,
+            params,
+            body,
+            frame_size: scope.frame_size(),
+            as_type,
+            context_item_absent,
+            context_item_type,
+            module,
+        })
     }
 
-    fn compile_param(&mut self, c: &NodeRef, base: &StaticContext, scope: &mut VarScope) -> XResult<ParamDef> {
+    fn compile_param(
+        &mut self,
+        c: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<ParamDef> {
         let sc = self.sc_for(c, base);
-        let pn = resolve_qname(&get_attr(c, "name").ok_or_else(|| XError::new("XTSE0010", "xsl:param requires name"))?, &sc, false)?;
+        let pn = resolve_qname(
+            &get_attr(c, "name")
+                .ok_or_else(|| XError::new("XTSE0010", "xsl:param requires name"))?,
+            &sc,
+            false,
+        )?;
         let as_type = match get_attr(c, "as") {
             Some(t) => Some(parse_sequence_type(&t, &sc)?),
             None => None,
         };
-        let required = get_attr(c, "required").map(|v| parse_yes_no(&v, "required")).transpose()?.unwrap_or(false);
-        let tunnel = get_attr(c, "tunnel").map(|v| parse_yes_no(&v, "tunnel")).transpose()?.unwrap_or(false);
+        let required = get_attr(c, "required")
+            .map(|v| parse_yes_no(&v, "required"))
+            .transpose()?
+            .unwrap_or(false);
+        let tunnel = get_attr(c, "tunnel")
+            .map(|v| parse_yes_no(&v, "tunnel"))
+            .transpose()?
+            .unwrap_or(false);
         let value = self.var_value(c, &sc, base, scope, as_type.clone())?;
         if required && !matches!(value, VarValue::Empty(_)) {
-            return serr("XTSE0010", "A required parameter must not have a default value");
+            return serr(
+                "XTSE0010",
+                "A required parameter must not have a default value",
+            );
         }
         let implicit_default = matches!(value, VarValue::Empty(_));
         let slot = scope.declare(pn.clone());
-        Ok(ParamDef { name: pn, slot, value, required, tunnel, as_type, implicit_default })
+        Ok(ParamDef {
+            name: pn,
+            slot,
+            value,
+            required,
+            tunnel,
+            as_type,
+            implicit_default,
+        })
     }
 
-    fn compile_body(&mut self, parent: &NodeRef, base: &StaticContext, scope: &mut VarScope) -> XResult<Body> {
+    fn compile_body(
+        &mut self,
+        parent: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Body> {
         self.compile_body_skip(parent, base, scope, &[])
     }
 
-    fn compile_body_skip(&mut self, parent: &NodeRef, base: &StaticContext, scope: &mut VarScope, skip: &[&str]) -> XResult<Body> {
+    fn compile_body_skip(
+        &mut self,
+        parent: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+        skip: &[&str],
+    ) -> XResult<Body> {
         let mark = scope.mark();
         let mut body = vec![];
         let preserve = is_xsl(parent, "text") || is_preserved(parent);
         let mut seen_other = false;
         // merge text nodes separated only by comments/PIs (these are removed before stripping)
-        let kids: Vec<NodeRef> = parent.children().filter(|c| !matches!(c.kind(), NodeKind::Comment | NodeKind::PI)).collect();
+        let kids: Vec<NodeRef> = parent
+            .children()
+            .filter(|c| !matches!(c.kind(), NodeKind::Comment | NodeKind::PI))
+            .collect();
         let mut merged: Vec<(NodeRef, Option<Rc<str>>)> = vec![];
         for c in kids {
             if c.kind() == NodeKind::Text {
                 if let Some((prev, acc)) = merged.last_mut() {
                     if prev.kind() == NodeKind::Text {
-                        let mut s = acc.as_ref().map(|a| a.to_string()).unwrap_or_else(|| prev.value().to_string());
+                        let mut s = acc
+                            .as_ref()
+                            .map(|a| a.to_string())
+                            .unwrap_or_else(|| prev.value().to_string());
                         s.push_str(&c.value());
                         *acc = Some(Rc::from(s.as_str()));
                         continue;
@@ -1127,7 +1586,16 @@ impl<'a> Builder<'a> {
                         let sc = self.sc_for(parent, base);
                         let parts = parse_avt(&v, &sc, scope, true)?;
                         if parts.iter().all(|p| matches!(p, AvtPart::Lit(_))) {
-                            let s: String = parts.iter().map(|p| if let AvtPart::Lit(s) = p { s.to_string() } else { String::new() }).collect();
+                            let s: String = parts
+                                .iter()
+                                .map(|p| {
+                                    if let AvtPart::Lit(s) = p {
+                                        s.to_string()
+                                    } else {
+                                        String::new()
+                                    }
+                                })
+                                .collect();
                             body.push(Instr::Text(Rc::from(s.as_str())));
                         } else {
                             body.push(Instr::Tvt(parts));
@@ -1141,7 +1609,10 @@ impl<'a> Builder<'a> {
                     if let Some(l) = xsl_local(&c) {
                         if skip.contains(&&*l) {
                             if seen_other && &*l == "param" {
-                                return serr("XTSE0010", "xsl:param must come before other content");
+                                return serr(
+                                    "XTSE0010",
+                                    "xsl:param must come before other content",
+                                );
                             }
                             continue;
                         }
@@ -1158,7 +1629,13 @@ impl<'a> Builder<'a> {
                     seen_other = true;
                     if is_xsl(&c, "variable") {
                         let sc = self.sc_for(&c, base);
-                        let name = resolve_qname(&get_attr(&c, "name").ok_or_else(|| XError::new("XTSE0010", "xsl:variable requires name"))?, &sc, false)?;
+                        let name = resolve_qname(
+                            &get_attr(&c, "name").ok_or_else(|| {
+                                XError::new("XTSE0010", "xsl:variable requires name")
+                            })?,
+                            &sc,
+                            false,
+                        )?;
                         let as_type = match get_attr(&c, "as") {
                             Some(t) => Some(parse_sequence_type(&t, &sc)?),
                             None => None,
@@ -1177,17 +1654,31 @@ impl<'a> Builder<'a> {
         Ok(body)
     }
 
-    fn avt(&mut self, e: &NodeRef, attr: &str, base: &StaticContext, scope: &mut VarScope) -> XResult<Option<Avt>> {
+    fn avt(
+        &mut self,
+        e: &NodeRef,
+        attr: &str,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Option<Avt>> {
         match get_attr(e, attr) {
             Some(v) => {
                 let sc = self.sc_for(e, base);
-                Ok(Some(Avt { parts: parse_avt(&v, &sc, scope, false)? }))
+                Ok(Some(Avt {
+                    parts: parse_avt(&v, &sc, scope, false)?,
+                }))
             }
             None => Ok(None),
         }
     }
 
-    fn expr_attr(&mut self, e: &NodeRef, attr: &str, base: &StaticContext, scope: &mut VarScope) -> XResult<Option<Expr>> {
+    fn expr_attr(
+        &mut self,
+        e: &NodeRef,
+        attr: &str,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Option<Expr>> {
         // shadow attribute _attr overrides
         let shadow = format!("_{}", attr);
         let src = match get_attr(e, &shadow) {
@@ -1229,12 +1720,22 @@ impl<'a> Builder<'a> {
                 AvtPart::Expr(x) => {
                     let env = Rc::new(DynEnv::new());
                     let mut ctx = Ctx::new(env);
-                    let mut vals: Vec<(usize, Seq)> = ssc.globals.iter().map(|(q, i)| (*i, self.static_vals[q].clone())).collect();
+                    let mut vals: Vec<(usize, Seq)> = ssc
+                        .globals
+                        .iter()
+                        .map(|(q, i)| (*i, self.static_vals[q].clone()))
+                        .collect();
                     vals.sort_by_key(|(i, _)| *i);
-                    ctx.globals = vals.into_iter().map(|(_, v)| GlobalSlot::Done(Rc::new(v))).collect();
+                    ctx.globals = vals
+                        .into_iter()
+                        .map(|(_, v)| GlobalSlot::Done(Rc::new(v)))
+                        .collect();
                     ctx.set_frame_size(sc2.frame_size());
                     let v = ctx.eval(&x)?;
-                    let strs: Vec<String> = crate::xpath::eval::atomize(&v)?.iter().map(|a| a.to_str().to_string()).collect();
+                    let strs: Vec<String> = crate::xpath::eval::atomize(&v)?
+                        .iter()
+                        .map(|a| a.to_str().to_string())
+                        .collect();
                     out.push_str(&strs.join(" "));
                 }
             }
@@ -1250,7 +1751,12 @@ impl<'a> Builder<'a> {
         Ok(get_attr(e, attr))
     }
 
-    fn sorts(&mut self, e: &NodeRef, base: &StaticContext, scope: &mut VarScope) -> XResult<Vec<SortKey>> {
+    fn sorts(
+        &mut self,
+        e: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Vec<SortKey>> {
         let mut v = vec![];
         let mut seen_other = false;
         for c in elem_children(e) {
@@ -1259,11 +1765,18 @@ impl<'a> Builder<'a> {
                     return serr("XTSE0010", "xsl:sort must come first");
                 }
                 let select = self.expr_attr(&c, "select", base, scope)?;
-                let has_body = c.children().any(|x| x.kind() == NodeKind::Element || (x.kind() == NodeKind::Text && !x.value().trim().is_empty()));
+                let has_body = c.children().any(|x| {
+                    x.kind() == NodeKind::Element
+                        || (x.kind() == NodeKind::Text && !x.value().trim().is_empty())
+                });
                 if select.is_some() && has_body {
                     return serr("XTSE1015", "xsl:sort must not have both select and content");
                 }
-                let body = if has_body { Some(self.compile_body(&c, base, scope)?) } else { None };
+                let body = if has_body {
+                    Some(self.compile_body(&c, base, scope)?)
+                } else {
+                    None
+                };
                 let k = SortKey {
                     select,
                     body,
@@ -1293,30 +1806,60 @@ impl<'a> Builder<'a> {
         Ok(v)
     }
 
-    fn with_params(&mut self, e: &NodeRef, base: &StaticContext, scope: &mut VarScope) -> XResult<Vec<WithParam>> {
+    fn with_params(
+        &mut self,
+        e: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Vec<WithParam>> {
         let mut v = vec![];
         let mut names = HashSet::new();
         for c in elem_children(e) {
             if is_xsl(&c, "with-param") {
                 let sc = self.sc_for(&c, base);
-                let name = resolve_qname(&get_attr(&c, "name").ok_or_else(|| XError::new("XTSE0010", "xsl:with-param requires name"))?, &sc, false)?;
+                let name = resolve_qname(
+                    &get_attr(&c, "name")
+                        .ok_or_else(|| XError::new("XTSE0010", "xsl:with-param requires name"))?,
+                    &sc,
+                    false,
+                )?;
                 if !names.insert(name.clone()) {
-                    return serr("XTSE0670", format!("Duplicate parameter {}", name.lexical()));
+                    return serr(
+                        "XTSE0670",
+                        format!("Duplicate parameter {}", name.lexical()),
+                    );
                 }
                 let as_type = match get_attr(&c, "as") {
                     Some(t) => Some(parse_sequence_type(&t, &sc)?),
                     None => None,
                 };
                 let value = self.var_value(&c, &sc, base, scope, as_type)?;
-                let tunnel = get_attr(&c, "tunnel").map(|v| parse_yes_no(&v, "tunnel")).transpose()?.unwrap_or(false);
-                v.push(WithParam { name, value, tunnel });
+                let tunnel = get_attr(&c, "tunnel")
+                    .map(|v| parse_yes_no(&v, "tunnel"))
+                    .transpose()?
+                    .unwrap_or(false);
+                v.push(WithParam {
+                    name,
+                    value,
+                    tunnel,
+                });
             }
         }
         Ok(v)
     }
 
-    fn attr_sets(&mut self, e: &NodeRef, attr_ns: &str, base: &StaticContext) -> XResult<Vec<QName>> {
-        let v = if attr_ns.is_empty() { get_attr(e, "use-attribute-sets") } else { e.attribute(attr_ns, "use-attribute-sets").map(|a| a.value().to_string()) };
+    fn attr_sets(
+        &mut self,
+        e: &NodeRef,
+        attr_ns: &str,
+        base: &StaticContext,
+    ) -> XResult<Vec<QName>> {
+        let v = if attr_ns.is_empty() {
+            get_attr(e, "use-attribute-sets")
+        } else {
+            e.attribute(attr_ns, "use-attribute-sets")
+                .map(|a| a.value().to_string())
+        };
         let mut out = vec![];
         if let Some(v) = v {
             let sc = self.sc_for(e, base);
@@ -1332,10 +1875,20 @@ impl<'a> Builder<'a> {
     }
 
     fn ns_ctx(&self, e: &NodeRef) -> Rc<Vec<(String, String)>> {
-        Rc::new(e.in_scope_namespaces().into_iter().map(|(p, u)| (p.to_string(), u.to_string())).collect())
+        Rc::new(
+            e.in_scope_namespaces()
+                .into_iter()
+                .map(|(p, u)| (p.to_string(), u.to_string()))
+                .collect(),
+        )
     }
 
-    fn compile_lre(&mut self, e: &NodeRef, base: &StaticContext, scope: &mut VarScope) -> XResult<Instr> {
+    fn compile_lre(
+        &mut self,
+        e: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Instr> {
         let name = e.name().unwrap();
         // namespaces: in-scope minus excluded
         let excluded = excluded_namespaces(e)?;
@@ -1363,19 +1916,52 @@ impl<'a> Builder<'a> {
             let an = a.name().unwrap();
             if an.ns_str() == XSL {
                 match &*an.local {
-                    "version" | "exclude-result-prefixes" | "extension-element-prefixes" | "xpath-default-namespace" | "default-collation" | "use-when" | "use-attribute-sets" | "type" | "validation" | "expand-text" | "inherit-namespaces" | "default-mode" | "default-validation" => continue,
-                    _ => return serr("XTSE0805", format!("Unknown XSLT attribute xsl:{} on literal result element", an.local)),
+                    "version"
+                    | "exclude-result-prefixes"
+                    | "extension-element-prefixes"
+                    | "xpath-default-namespace"
+                    | "default-collation"
+                    | "use-when"
+                    | "use-attribute-sets"
+                    | "type"
+                    | "validation"
+                    | "expand-text"
+                    | "inherit-namespaces"
+                    | "default-mode"
+                    | "default-validation" => continue,
+                    _ => {
+                        return serr(
+                            "XTSE0805",
+                            format!(
+                                "Unknown XSLT attribute xsl:{} on literal result element",
+                                an.local
+                            ),
+                        )
+                    }
                 }
             }
-            let av = Avt { parts: parse_avt(&a.value(), &sc, scope, false)? };
+            let av = Avt {
+                parts: parse_avt(&a.value(), &sc, scope, false)?,
+            };
             attrs.push((aliased(an, &self.ns_alias), av));
         }
         let attr_sets = self.attr_sets(e, XSL, base)?;
         let body = self.compile_body(e, base, scope)?;
-        Ok(Instr::Lre { name, ns, attrs, attr_sets, body })
+        Ok(Instr::Lre {
+            name,
+            ns,
+            attrs,
+            attr_sets,
+            body,
+        })
     }
 
-    fn compile_instr(&mut self, e: &NodeRef, base: &StaticContext, scope: &mut VarScope) -> XResult<Instr> {
+    fn compile_instr(
+        &mut self,
+        e: &NodeRef,
+        base: &StaticContext,
+        scope: &mut VarScope,
+    ) -> XResult<Instr> {
         let local = match xsl_local(e) {
             Some(l) => l,
             None => {
@@ -1383,9 +1969,15 @@ impl<'a> Builder<'a> {
                 if let Some(q) = e.name_ref() {
                     if is_extension_ns(e, q.ns_str()) {
                         // use xsl:fallback if present
-                        let fbs: Vec<NodeRef> = elem_children(e).into_iter().filter(|c| is_xsl(c, "fallback")).collect();
+                        let fbs: Vec<NodeRef> = elem_children(e)
+                            .into_iter()
+                            .filter(|c| is_xsl(c, "fallback"))
+                            .collect();
                         if fbs.is_empty() {
-                            return Ok(Instr::Error("XTDE1450".into(), format!("Unknown extension instruction {}", q.lexical())));
+                            return Ok(Instr::Error(
+                                "XTDE1450".into(),
+                                format!("Unknown extension instruction {}", q.lexical()),
+                            ));
                         }
                         let mut body = vec![];
                         for f in fbs {
@@ -1417,11 +2009,21 @@ impl<'a> Builder<'a> {
             }
             "value-of" => {
                 let select = self.expr_attr(e, "select", base, scope)?;
-                let has_body = e.children().any(|c| c.kind() == NodeKind::Element || c.kind() == NodeKind::Text && !c.value().trim().is_empty());
+                let has_body = e.children().any(|c| {
+                    c.kind() == NodeKind::Element
+                        || c.kind() == NodeKind::Text && !c.value().trim().is_empty()
+                });
                 if select.is_some() && has_body {
-                    return serr("XTSE0870", "xsl:value-of must not have both select and content");
+                    return serr(
+                        "XTSE0870",
+                        "xsl:value-of must not have both select and content",
+                    );
                 }
-                let body = if select.is_none() { Some(self.compile_body(e, base, scope)?) } else { None };
+                let body = if select.is_none() {
+                    Some(self.compile_body(e, base, scope)?)
+                } else {
+                    None
+                };
                 let sep = self.avt(e, "separator", base, scope)?;
                 Instr::ValueOf { select, body, sep }
             }
@@ -1430,7 +2032,10 @@ impl<'a> Builder<'a> {
                 match select {
                     Some(s) => {
                         if elem_children(e).iter().any(|c| !is_xsl(c, "fallback")) {
-                            return serr("XTSE3185", "xsl:sequence must not have both select and content");
+                            return serr(
+                                "XTSE3185",
+                                "xsl:sequence must not have both select and content",
+                            );
                         }
                         Instr::Sequence(s)
                     }
@@ -1438,7 +2043,9 @@ impl<'a> Builder<'a> {
                 }
             }
             "element" => {
-                let name = self.avt(e, "name", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:element requires name"))?;
+                let name = self
+                    .avt(e, "name", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:element requires name"))?;
                 if let Some(l) = name.as_literal() {
                     if !crate::xml::parser::is_qname(l.trim()) && !l.trim().starts_with("Q{") {
                         return serr("XTDE0820", format!("Invalid element name '{}'", l));
@@ -1446,49 +2053,110 @@ impl<'a> Builder<'a> {
                 }
                 let ns = self.avt(e, "namespace", base, scope)?;
                 let attr_sets = self.attr_sets(e, "", base)?;
-                let inherit = get_attr(e, "inherit-namespaces").map(|v| parse_yes_no(&v, "inherit-namespaces")).transpose()?.unwrap_or(true);
+                let inherit = get_attr(e, "inherit-namespaces")
+                    .map(|v| parse_yes_no(&v, "inherit-namespaces"))
+                    .transpose()?
+                    .unwrap_or(true);
                 let body = self.compile_body(e, base, scope)?;
-                Instr::Element { name, ns, attr_sets, body, ns_ctx: self.ns_ctx(e), default_ns: e.lookup_prefix("").map(|u| u.to_string()), inherit }
+                Instr::Element {
+                    name,
+                    ns,
+                    attr_sets,
+                    body,
+                    ns_ctx: self.ns_ctx(e),
+                    default_ns: e.lookup_prefix("").map(|u| u.to_string()),
+                    inherit,
+                }
             }
             "attribute" => {
-                let name = self.avt(e, "name", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:attribute requires name"))?;
+                let name = self
+                    .avt(e, "name", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:attribute requires name"))?;
                 let ns = self.avt(e, "namespace", base, scope)?;
                 let select = self.expr_attr(e, "select", base, scope)?;
-                let has_body = e.children().any(|c| c.kind() == NodeKind::Element || c.kind() == NodeKind::Text && !c.value().trim().is_empty());
+                let has_body = e.children().any(|c| {
+                    c.kind() == NodeKind::Element
+                        || c.kind() == NodeKind::Text && !c.value().trim().is_empty()
+                });
                 if select.is_some() && has_body {
-                    return serr("XTSE0840", "xsl:attribute must not have both select and content");
+                    return serr(
+                        "XTSE0840",
+                        "xsl:attribute must not have both select and content",
+                    );
                 }
-                let body = if select.is_none() { Some(self.compile_body(e, base, scope)?) } else { None };
+                let body = if select.is_none() {
+                    Some(self.compile_body(e, base, scope)?)
+                } else {
+                    None
+                };
                 let sep = self.avt(e, "separator", base, scope)?;
-                Instr::Attribute { name, ns, select, body, sep, ns_ctx: self.ns_ctx(e) }
+                Instr::Attribute {
+                    name,
+                    ns,
+                    select,
+                    body,
+                    sep,
+                    ns_ctx: self.ns_ctx(e),
+                }
             }
             "comment" => {
                 let select = self.expr_attr(e, "select", base, scope)?;
-                let body = if select.is_none() { Some(self.compile_body(e, base, scope)?) } else { None };
+                let body = if select.is_none() {
+                    Some(self.compile_body(e, base, scope)?)
+                } else {
+                    None
+                };
                 Instr::Comment { select, body }
             }
             "processing-instruction" => {
-                let name = self.avt(e, "name", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:processing-instruction requires name"))?;
+                let name = self.avt(e, "name", base, scope)?.ok_or_else(|| {
+                    XError::new("XTSE0010", "xsl:processing-instruction requires name")
+                })?;
                 let select = self.expr_attr(e, "select", base, scope)?;
-                let body = if select.is_none() { Some(self.compile_body(e, base, scope)?) } else { None };
+                let body = if select.is_none() {
+                    Some(self.compile_body(e, base, scope)?)
+                } else {
+                    None
+                };
                 Instr::PI { name, select, body }
             }
             "namespace" => {
-                let name = self.avt(e, "name", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:namespace requires name"))?;
+                let name = self
+                    .avt(e, "name", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:namespace requires name"))?;
                 let select = self.expr_attr(e, "select", base, scope)?;
-                let body = if select.is_none() { Some(self.compile_body(e, base, scope)?) } else { None };
+                let body = if select.is_none() {
+                    Some(self.compile_body(e, base, scope)?)
+                } else {
+                    None
+                };
                 Instr::Namespace { name, select, body }
             }
-            "document" => Instr::Document { body: self.compile_body(e, base, scope)? },
+            "document" => Instr::Document {
+                body: self.compile_body(e, base, scope)?,
+            },
             "copy" => {
                 let select = self.expr_attr(e, "select", base, scope)?;
-                let copy_ns = get_attr(e, "copy-namespaces").map(|v| parse_yes_no(&v, "copy-namespaces")).transpose()?.unwrap_or(true);
+                let copy_ns = get_attr(e, "copy-namespaces")
+                    .map(|v| parse_yes_no(&v, "copy-namespaces"))
+                    .transpose()?
+                    .unwrap_or(true);
                 let attr_sets = self.attr_sets(e, "", base)?;
-                Instr::Copy { select, body: self.compile_body(e, base, scope)?, copy_ns, attr_sets }
+                Instr::Copy {
+                    select,
+                    body: self.compile_body(e, base, scope)?,
+                    copy_ns,
+                    attr_sets,
+                }
             }
             "copy-of" => {
-                let select = self.expr_attr(e, "select", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:copy-of requires select"))?;
-                let copy_ns = get_attr(e, "copy-namespaces").map(|v| parse_yes_no(&v, "copy-namespaces")).transpose()?.unwrap_or(true);
+                let select = self
+                    .expr_attr(e, "select", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:copy-of requires select"))?;
+                let copy_ns = get_attr(e, "copy-namespaces")
+                    .map(|v| parse_yes_no(&v, "copy-namespaces"))
+                    .transpose()?
+                    .unwrap_or(true);
                 Instr::CopyOf { select, copy_ns }
             }
             "apply-templates" => {
@@ -1514,34 +2182,70 @@ impl<'a> Builder<'a> {
                 };
                 for c in elem_children(e) {
                     if !is_xsl(&c, "sort") && !is_xsl(&c, "with-param") && !is_xsl(&c, "fallback") {
-                        return serr("XTSE0010", format!("xsl:{} not allowed in xsl:apply-templates", c.local_name()));
+                        return serr(
+                            "XTSE0010",
+                            format!("xsl:{} not allowed in xsl:apply-templates", c.local_name()),
+                        );
                     }
                 }
                 let sorts = self.sorts(e, base, scope)?;
                 let params = self.with_params(e, base, scope)?;
-                Instr::ApplyTemplates { select, mode, sorts, params }
+                Instr::ApplyTemplates {
+                    select,
+                    mode,
+                    sorts,
+                    params,
+                }
             }
-            "apply-imports" => Instr::ApplyImports { params: self.with_params(e, base, scope)? },
-            "next-match" => Instr::NextMatch { params: self.with_params(e, base, scope)? },
+            "apply-imports" => Instr::ApplyImports {
+                params: self.with_params(e, base, scope)?,
+            },
+            "next-match" => Instr::NextMatch {
+                params: self.with_params(e, base, scope)?,
+            },
             "call-template" => {
-                let n = self.attr_str(e, "name")?.ok_or_else(|| XError::new("XTSE0010", "xsl:call-template requires name"))?;
+                let n = self
+                    .attr_str(e, "name")?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:call-template requires name"))?;
                 let name = resolve_qname(&n, &sc, false)?;
                 if !self.named_templates.contains(&name) {
                     return serr("XTSE0650", format!("No template named {}", n));
                 }
-                Instr::CallTemplate { name, params: self.with_params(e, base, scope)? }
+                Instr::CallTemplate {
+                    name,
+                    params: self.with_params(e, base, scope)?,
+                }
             }
             "for-each" => {
-                let select = self.expr_attr(e, "select", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:for-each requires select"))?;
+                let select = self
+                    .expr_attr(e, "select", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:for-each requires select"))?;
                 let sorts = self.sorts(e, base, scope)?;
                 let body = self.compile_body_skip(e, base, scope, &["sort"])?;
-                Instr::ForEach { select, sorts, body }
+                Instr::ForEach {
+                    select,
+                    sorts,
+                    body,
+                }
             }
             "for-each-group" => {
-                let select = self.expr_attr(e, "select", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:for-each-group requires select"))?;
-                let n_kinds = ["group-by", "group-adjacent", "group-starting-with", "group-ending-with"].iter().filter(|a| get_attr(e, a).is_some()).count();
+                let select = self
+                    .expr_attr(e, "select", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:for-each-group requires select"))?;
+                let n_kinds = [
+                    "group-by",
+                    "group-adjacent",
+                    "group-starting-with",
+                    "group-ending-with",
+                ]
+                .iter()
+                .filter(|a| get_attr(e, a).is_some())
+                .count();
                 if n_kinds != 1 {
-                    return serr("XTSE1080", "xsl:for-each-group requires exactly one grouping attribute");
+                    return serr(
+                        "XTSE1080",
+                        "xsl:for-each-group requires exactly one grouping attribute",
+                    );
                 }
                 let kind = if let Some(x) = self.expr_attr(e, "group-by", base, scope)? {
                     GroupKind::By(x)
@@ -1550,20 +2254,43 @@ impl<'a> Builder<'a> {
                 } else if let Some(p) = get_attr(e, "group-starting-with") {
                     GroupKind::StartingWith(compile_pattern(&p, &sc, scope)?)
                 } else {
-                    GroupKind::EndingWith(compile_pattern(&get_attr(e, "group-ending-with").unwrap(), &sc, scope)?)
+                    GroupKind::EndingWith(compile_pattern(
+                        &get_attr(e, "group-ending-with").unwrap(),
+                        &sc,
+                        scope,
+                    )?)
                 };
                 let collation = self.avt(e, "collation", base, scope)?;
-                if collation.is_some() && !matches!(kind, GroupKind::By(_) | GroupKind::Adjacent(_)) {
-                    return serr("XTSE1090", "collation is only allowed with group-by or group-adjacent");
+                if collation.is_some() && !matches!(kind, GroupKind::By(_) | GroupKind::Adjacent(_))
+                {
+                    return serr(
+                        "XTSE1090",
+                        "collation is only allowed with group-by or group-adjacent",
+                    );
                 }
-                let composite = get_attr(e, "composite").map(|v| parse_yes_no(&v, "composite")).transpose()?.unwrap_or(false);
+                let composite = get_attr(e, "composite")
+                    .map(|v| parse_yes_no(&v, "composite"))
+                    .transpose()?
+                    .unwrap_or(false);
                 let sorts = self.sorts(e, base, scope)?;
                 let body = self.compile_body_skip(e, base, scope, &["sort"])?;
-                Instr::ForEachGroup { select, kind, sorts, body, collation, composite }
+                Instr::ForEachGroup {
+                    select,
+                    kind,
+                    sorts,
+                    body,
+                    collation,
+                    composite,
+                }
             }
             "if" => {
-                let test = self.expr_attr(e, "test", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:if requires test"))?;
-                Instr::If { test, body: self.compile_body(e, base, scope)? }
+                let test = self
+                    .expr_attr(e, "test", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:if requires test"))?;
+                Instr::If {
+                    test,
+                    body: self.compile_body(e, base, scope)?,
+                }
             }
             "choose" => {
                 let mut whens = vec![];
@@ -1576,7 +2303,9 @@ impl<'a> Builder<'a> {
                         if otherwise.is_some() {
                             return serr("XTSE0010", "xsl:when after xsl:otherwise");
                         }
-                        let t = self.expr_attr(&c, "test", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:when requires test"))?;
+                        let t = self
+                            .expr_attr(&c, "test", base, scope)?
+                            .ok_or_else(|| XError::new("XTSE0010", "xsl:when requires test"))?;
                         whens.push((t, self.compile_body(&c, base, scope)?));
                     } else if is_xsl(&c, "otherwise") {
                         if otherwise.is_some() {
@@ -1584,10 +2313,15 @@ impl<'a> Builder<'a> {
                         }
                         otherwise = Some(self.compile_body(&c, base, scope)?);
                     } else if !is_xsl(&c, "fallback") {
-                        return serr("XTSE0010", format!("{} not allowed in xsl:choose", c.name().unwrap().lexical()));
+                        return serr(
+                            "XTSE0010",
+                            format!("{} not allowed in xsl:choose", c.name().unwrap().lexical()),
+                        );
                     }
                 }
-                if e.children().any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty()) {
+                if e.children()
+                    .any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty())
+                {
                     return serr("XTSE0010", "Text not allowed in xsl:choose");
                 }
                 if whens.is_empty() {
@@ -1597,7 +2331,12 @@ impl<'a> Builder<'a> {
             }
             "message" => {
                 let select = self.expr_attr(e, "select", base, scope)?;
-                Instr::Message { select, body: self.compile_body(e, base, scope)?, terminate: self.avt(e, "terminate", base, scope)?, code: self.avt(e, "error-code", base, scope)? }
+                Instr::Message {
+                    select,
+                    body: self.compile_body(e, base, scope)?,
+                    terminate: self.avt(e, "terminate", base, scope)?,
+                    code: self.avt(e, "error-code", base, scope)?,
+                }
             }
             "number" => {
                 let level = get_attr(e, "level").unwrap_or_else(|| "single".into());
@@ -1606,8 +2345,16 @@ impl<'a> Builder<'a> {
                 }
                 let value = self.expr_attr(e, "value", base, scope)?;
                 let select = self.expr_attr(e, "select", base, scope)?;
-                if value.is_some() && (select.is_some() || get_attr(e, "count").is_some() || get_attr(e, "from").is_some() || get_attr(e, "level").is_some()) {
-                    return serr("XTSE0975", "xsl:number value attribute conflicts with select/count/from/level");
+                if value.is_some()
+                    && (select.is_some()
+                        || get_attr(e, "count").is_some()
+                        || get_attr(e, "from").is_some()
+                        || get_attr(e, "level").is_some())
+                {
+                    return serr(
+                        "XTSE0975",
+                        "xsl:number value attribute conflicts with select/count/from/level",
+                    );
                 }
                 let count = match get_attr(e, "count") {
                     Some(p) => Some(compile_pattern(&p, &sc, scope)?),
@@ -1623,7 +2370,9 @@ impl<'a> Builder<'a> {
                     level,
                     count,
                     from,
-                    format: self.avt(e, "format", base, scope)?.unwrap_or_else(|| Avt::lit("1")),
+                    format: self
+                        .avt(e, "format", base, scope)?
+                        .unwrap_or_else(|| Avt::lit("1")),
                     lang: self.avt(e, "lang", base, scope)?,
                     letter_value: self.avt(e, "letter-value", base, scope)?,
                     ordinal: self.avt(e, "ordinal", base, scope)?,
@@ -1634,8 +2383,12 @@ impl<'a> Builder<'a> {
                 Instr::Number(Box::new(spec))
             }
             "analyze-string" => {
-                let select = self.expr_attr(e, "select", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:analyze-string requires select"))?;
-                let regex = self.avt(e, "regex", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:analyze-string requires regex"))?;
+                let select = self
+                    .expr_attr(e, "select", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:analyze-string requires select"))?;
+                let regex = self
+                    .avt(e, "regex", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:analyze-string requires regex"))?;
                 let flags = self.avt(e, "flags", base, scope)?;
                 let mut matching = None;
                 let mut non_matching = None;
@@ -1655,18 +2408,28 @@ impl<'a> Builder<'a> {
                     }
                 }
                 if matching.is_none() && non_matching.is_none() {
-                    return serr("XTSE1130", "xsl:analyze-string requires matching-substring or non-matching-substring");
+                    return serr(
+                        "XTSE1130",
+                        "xsl:analyze-string requires matching-substring or non-matching-substring",
+                    );
                 }
                 if let (Some(r), f) = (regex.as_literal(), flags.as_ref().map(|f| f.as_literal())) {
                     let fl = f.flatten().unwrap_or("");
                     if flags.is_none() || f.is_some() && f.unwrap().is_some() {
-                        let re = crate::xpath::regex::Regex::new(r, fl).map_err(|e| XError::new("XTDE1140", e.msg))?;
+                        let re = crate::xpath::regex::Regex::new(r, fl)
+                            .map_err(|e| XError::new("XTDE1140", e.msg))?;
                         if re.matches_empty() {
                             return serr("XTDE1150", "Regex matches the empty string");
                         }
                     }
                 }
-                Instr::AnalyzeString { select, regex, flags, matching, non_matching }
+                Instr::AnalyzeString {
+                    select,
+                    regex,
+                    flags,
+                    matching,
+                    non_matching,
+                }
             }
             "result-document" => {
                 let href = self.avt(e, "href", base, scope)?;
@@ -1677,13 +2440,24 @@ impl<'a> Builder<'a> {
                     if an.ns.is_some() {
                         continue;
                     }
-                    if matches!(&*an.local, "href" | "format" | "validation" | "type" | "use-when") {
+                    if matches!(
+                        &*an.local,
+                        "href" | "format" | "validation" | "type" | "use-when"
+                    ) {
                         continue;
                     }
-                    let av = Avt { parts: parse_avt(&a.value(), &sc, scope, false)? };
+                    let av = Avt {
+                        parts: parse_avt(&a.value(), &sc, scope, false)?,
+                    };
                     props.push((an.local.to_string(), av));
                 }
-                Instr::ResultDocument { href, format, props, body: self.compile_body(e, base, scope)?, ns_ctx: self.ns_ctx(e) }
+                Instr::ResultDocument {
+                    href,
+                    format,
+                    props,
+                    body: self.compile_body(e, base, scope)?,
+                    ns_ctx: self.ns_ctx(e),
+                }
             }
             "try" => {
                 let select = self.expr_attr(e, "select", base, scope)?;
@@ -1700,7 +2474,10 @@ impl<'a> Builder<'a> {
                         seen_catch = true;
                         let csc = self.sc_for(&c, base);
                         let mut errors = vec![];
-                        for tok in get_attr(&c, "errors").unwrap_or_else(|| "*".into()).split_whitespace() {
+                        for tok in get_attr(&c, "errors")
+                            .unwrap_or_else(|| "*".into())
+                            .split_whitespace()
+                        {
                             errors.push(parse_name_test(tok, &csc)?);
                         }
                         let m = scope.mark();
@@ -1719,12 +2496,20 @@ impl<'a> Builder<'a> {
                             None => self.compile_body(&c, base, scope)?,
                         };
                         scope.release(m);
-                        catches.push(CatchClause { errors, body: cb, slots });
-                    } else if seen_catch && c.kind() == NodeKind::Element && !is_xsl(&c, "fallback") {
+                        catches.push(CatchClause {
+                            errors,
+                            body: cb,
+                            slots,
+                        });
+                    } else if seen_catch && c.kind() == NodeKind::Element && !is_xsl(&c, "fallback")
+                    {
                         return serr("XTSE0010", "Only xsl:catch may follow xsl:catch");
                     } else if c.kind() == NodeKind::Element && !is_xsl(&c, "fallback") {
                         tmp_body_elems.push(c);
-                    } else if c.kind() == NodeKind::Text && !c.value().trim().is_empty() && !seen_catch {
+                    } else if c.kind() == NodeKind::Text
+                        && !c.value().trim().is_empty()
+                        && !seen_catch
+                    {
                         tmp_body_elems.push(c);
                     }
                 }
@@ -1739,11 +2524,20 @@ impl<'a> Builder<'a> {
                 if body.is_empty() {
                     body = self.compile_body_skip(e, base, scope, &["catch"])?;
                 }
-                let rollback = get_attr(e, "rollback-output").map(|v| parse_yes_no(&v, "rollback-output")).transpose()?.unwrap_or(true);
-                Instr::Try { body, catches, rollback }
+                let rollback = get_attr(e, "rollback-output")
+                    .map(|v| parse_yes_no(&v, "rollback-output"))
+                    .transpose()?
+                    .unwrap_or(true);
+                Instr::Try {
+                    body,
+                    catches,
+                    rollback,
+                }
             }
             "iterate" => {
-                let select = self.expr_attr(e, "select", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:iterate requires select"))?;
+                let select = self
+                    .expr_attr(e, "select", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:iterate requires select"))?;
                 let mark = scope.mark();
                 let mut params = vec![];
                 for c in elem_children(e) {
@@ -1763,15 +2557,29 @@ impl<'a> Builder<'a> {
                 }
                 let body = self.compile_body_skip(e, base, scope, &["param", "on-completion"])?;
                 scope.release(mark);
-                Instr::Iterate { select, params, body, on_completion }
+                Instr::Iterate {
+                    select,
+                    params,
+                    body,
+                    on_completion,
+                }
             }
             "next-iteration" => {
                 let mut params = vec![];
                 for c in elem_children(e) {
                     if is_xsl(&c, "with-param") {
                         let csc = self.sc_for(&c, base);
-                        let name = resolve_qname(&get_attr(&c, "name").unwrap_or_default(), &csc, false)?;
-                        let slot = scope.resolve(&name).ok_or_else(|| XError::new("XTSE3130", format!("xsl:next-iteration parameter {} is not declared", name.lexical())))?;
+                        let name =
+                            resolve_qname(&get_attr(&c, "name").unwrap_or_default(), &csc, false)?;
+                        let slot = scope.resolve(&name).ok_or_else(|| {
+                            XError::new(
+                                "XTSE3130",
+                                format!(
+                                    "xsl:next-iteration parameter {} is not declared",
+                                    name.lexical()
+                                ),
+                            )
+                        })?;
                         let as_type = match get_attr(&c, "as") {
                             Some(t) => Some(parse_sequence_type(&t, &csc)?),
                             None => None,
@@ -1789,7 +2597,9 @@ impl<'a> Builder<'a> {
                 };
                 Instr::Break { body }
             }
-            "where-populated" => Instr::WherePopulated { body: self.compile_body(e, base, scope)? },
+            "where-populated" => Instr::WherePopulated {
+                body: self.compile_body(e, base, scope)?,
+            },
             "on-empty" => Instr::OnEmpty {
                 body: match self.expr_attr(e, "select", base, scope)? {
                     Some(s) => vec![Instr::Sequence(s)],
@@ -1802,9 +2612,13 @@ impl<'a> Builder<'a> {
                     None => self.compile_body(e, base, scope)?,
                 },
             },
-            "map" => Instr::Map { body: self.compile_body(e, base, scope)? },
+            "map" => Instr::Map {
+                body: self.compile_body(e, base, scope)?,
+            },
             "map-entry" => {
-                let key = self.expr_attr(e, "key", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:map-entry requires key"))?;
+                let key = self
+                    .expr_attr(e, "key", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:map-entry requires key"))?;
                 let value = match self.expr_attr(e, "select", base, scope)? {
                     Some(s) => VarValue::Select(s, None),
                     None => VarValue::Seq(self.compile_body(e, base, scope)?, SeqType::any()),
@@ -1812,7 +2626,9 @@ impl<'a> Builder<'a> {
                 Instr::MapEntry { key, value }
             }
             "evaluate" => {
-                let xpath = self.expr_attr(e, "xpath", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:evaluate requires xpath"))?;
+                let xpath = self
+                    .expr_attr(e, "xpath", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:evaluate requires xpath"))?;
                 let context_item = self.expr_attr(e, "context-item", base, scope)?;
                 let params_map = self.expr_attr(e, "with-params", base, scope)?;
                 let ns_context_expr = self.expr_attr(e, "namespace-context", base, scope)?;
@@ -1824,17 +2640,35 @@ impl<'a> Builder<'a> {
                 for c in elem_children(e) {
                     if is_xsl(&c, "with-param") {
                         let csc = self.sc_for(&c, base);
-                        let name = resolve_qname(&get_attr(&c, "name").unwrap_or_default(), &csc, false)?;
+                        let name =
+                            resolve_qname(&get_attr(&c, "name").unwrap_or_default(), &csc, false)?;
                         let v = self.var_value(&c, &csc, base, scope, None)?;
                         with_params.push((name, v));
                     }
                 }
-                Instr::Evaluate { xpath, context_item, with_params, params_map, ns_ctx: self.ns_ctx(e), default_ns: inherited_attr(e, "xpath-default-namespace"), base_uri: e.base_uri(), as_type, ns_context_expr }
+                Instr::Evaluate {
+                    xpath,
+                    context_item,
+                    with_params,
+                    params_map,
+                    ns_ctx: self.ns_ctx(e),
+                    default_ns: inherited_attr(e, "xpath-default-namespace"),
+                    base_uri: e.base_uri(),
+                    as_type,
+                    ns_context_expr,
+                }
             }
             "assert" => {
-                let test = self.expr_attr(e, "test", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:assert requires test"))?;
+                let test = self
+                    .expr_attr(e, "test", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:assert requires test"))?;
                 let select = self.expr_attr(e, "select", base, scope)?;
-                Instr::Assert { test, select, body: self.compile_body(e, base, scope)?, code: self.avt(e, "error-code", base, scope)? }
+                Instr::Assert {
+                    test,
+                    select,
+                    body: self.compile_body(e, base, scope)?,
+                    code: self.avt(e, "error-code", base, scope)?,
+                }
             }
             "perform-sort" => {
                 let select = self.expr_attr(e, "select", base, scope)?;
@@ -1844,13 +2678,25 @@ impl<'a> Builder<'a> {
                 }
                 let body = self.compile_body_skip(e, base, scope, &["sort"])?;
                 if select.is_some() && !body.is_empty() {
-                    return serr("XTSE1040", "xsl:perform-sort must not have both select and content");
+                    return serr(
+                        "XTSE1040",
+                        "xsl:perform-sort must not have both select and content",
+                    );
                 }
-                Instr::PerformSort { select, sorts, body }
+                Instr::PerformSort {
+                    select,
+                    sorts,
+                    body,
+                }
             }
             "source-document" | "stream" => {
-                let href = self.avt(e, "href", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "xsl:source-document requires href"))?;
-                Instr::SourceDocument { href, body: self.compile_body(e, base, scope)? }
+                let href = self
+                    .avt(e, "href", base, scope)?
+                    .ok_or_else(|| XError::new("XTSE0010", "xsl:source-document requires href"))?;
+                Instr::SourceDocument {
+                    href,
+                    body: self.compile_body(e, base, scope)?,
+                }
             }
             "fork" => {
                 let mut body = vec![];
@@ -1868,17 +2714,43 @@ impl<'a> Builder<'a> {
                     if is_xsl(&c, "merge-source") {
                         let for_each_item = self.expr_attr(&c, "for-each-item", base, scope)?;
                         let for_each_source = self.expr_attr(&c, "for-each-source", base, scope)?;
-                        let select = self.expr_attr(&c, "select", base, scope)?.ok_or_else(|| XError::new("XTSE0010", "merge-source requires select"))?;
+                        let select =
+                            self.expr_attr(&c, "select", base, scope)?.ok_or_else(|| {
+                                XError::new("XTSE0010", "merge-source requires select")
+                            })?;
                         let mut keys = vec![];
                         for k in elem_children(&c) {
                             if is_xsl(&k, "merge-key") {
                                 let select = self.expr_attr(&k, "select", base, scope)?;
-                                let body = if select.is_none() { Some(self.compile_body(&k, base, scope)?) } else { None };
-                                keys.push(SortKey { select, body, order: self.avt(&k, "order", base, scope)?, data_type: self.avt(&k, "data-type", base, scope)?, case_order: self.avt(&k, "case-order", base, scope)?, lang: self.avt(&k, "lang", base, scope)?, collation: self.avt(&k, "collation", base, scope)?, stable: None });
+                                let body = if select.is_none() {
+                                    Some(self.compile_body(&k, base, scope)?)
+                                } else {
+                                    None
+                                };
+                                keys.push(SortKey {
+                                    select,
+                                    body,
+                                    order: self.avt(&k, "order", base, scope)?,
+                                    data_type: self.avt(&k, "data-type", base, scope)?,
+                                    case_order: self.avt(&k, "case-order", base, scope)?,
+                                    lang: self.avt(&k, "lang", base, scope)?,
+                                    collation: self.avt(&k, "collation", base, scope)?,
+                                    stable: None,
+                                });
                             }
                         }
-                        let sort_before_merge = get_attr(&c, "sort-before-merge").map(|v| parse_yes_no(&v, "sort-before-merge")).transpose()?.unwrap_or(false);
-                        sources.push(MergeSource { name: get_attr(&c, "name"), for_each_item, for_each_source, select, keys, sort_before_merge });
+                        let sort_before_merge = get_attr(&c, "sort-before-merge")
+                            .map(|v| parse_yes_no(&v, "sort-before-merge"))
+                            .transpose()?
+                            .unwrap_or(false);
+                        sources.push(MergeSource {
+                            name: get_attr(&c, "name"),
+                            for_each_item,
+                            for_each_source,
+                            select,
+                            keys,
+                            sort_before_merge,
+                        });
                     } else if is_xsl(&c, "merge-action") {
                         action = self.compile_body(&c, base, scope)?;
                     }
@@ -1889,9 +2761,15 @@ impl<'a> Builder<'a> {
             "variable" => unreachable!(),
             other => {
                 if forwards_compatible(e) {
-                    let fbs: Vec<NodeRef> = elem_children(e).into_iter().filter(|c| is_xsl(c, "fallback")).collect();
+                    let fbs: Vec<NodeRef> = elem_children(e)
+                        .into_iter()
+                        .filter(|c| is_xsl(c, "fallback"))
+                        .collect();
                     if fbs.is_empty() {
-                        return Ok(Instr::Error("XTDE1450".into(), format!("Unknown XSLT instruction xsl:{}", other)));
+                        return Ok(Instr::Error(
+                            "XTDE1450".into(),
+                            format!("Unknown XSLT instruction xsl:{}", other),
+                        ));
                     }
                     let mut body = vec![];
                     for f in fbs {
@@ -1899,7 +2777,10 @@ impl<'a> Builder<'a> {
                     }
                     return Ok(Instr::SequenceBody(body));
                 }
-                return serr("XTSE0010", format!("Unknown XSLT instruction xsl:{}", other));
+                return serr(
+                    "XTSE0010",
+                    format!("Unknown XSLT instruction xsl:{}", other),
+                );
             }
         })
     }
@@ -1909,7 +2790,11 @@ fn forwards_compatible(e: &NodeRef) -> bool {
     let mut cur = Some(e.clone());
     while let Some(n) = cur {
         if n.kind() == NodeKind::Element {
-            let v = if xsl_local(&n).is_some() { n.attr_value("version") } else { n.attribute(XSL, "version").map(|a| a.value()) };
+            let v = if xsl_local(&n).is_some() {
+                n.attr_value("version")
+            } else {
+                n.attribute(XSL, "version").map(|a| a.value())
+            };
             if let Some(v) = v {
                 return v.trim().parse::<f64>().map(|f| f > 3.0).unwrap_or(false);
             }
@@ -1923,10 +2808,19 @@ fn is_extension_ns(e: &NodeRef, ns: &str) -> bool {
     let mut cur = Some(e.clone());
     while let Some(n) = cur {
         if n.kind() == NodeKind::Element {
-            let v = if xsl_local(&n).is_some() { n.attr_value("extension-element-prefixes") } else { n.attribute(XSL, "extension-element-prefixes").map(|a| a.value()) };
+            let v = if xsl_local(&n).is_some() {
+                n.attr_value("extension-element-prefixes")
+            } else {
+                n.attribute(XSL, "extension-element-prefixes")
+                    .map(|a| a.value())
+            };
             if let Some(v) = v {
                 for p in v.split_whitespace() {
-                    let u = if p == "#default" { n.lookup_prefix("") } else { n.lookup_prefix(p) };
+                    let u = if p == "#default" {
+                        n.lookup_prefix("")
+                    } else {
+                        n.lookup_prefix(p)
+                    };
                     if u.as_deref() == Some(ns) {
                         return true;
                     }
@@ -1944,7 +2838,11 @@ fn excluded_namespaces(e: &NodeRef) -> XResult<HashSet<String>> {
     while let Some(n) = cur {
         if n.kind() == NodeKind::Element {
             for attr in ["exclude-result-prefixes", "extension-element-prefixes"] {
-                let v = if xsl_local(&n).is_some() { n.attr_value(attr) } else { n.attribute(XSL, attr).map(|a| a.value()) };
+                let v = if xsl_local(&n).is_some() {
+                    n.attr_value(attr)
+                } else {
+                    n.attribute(XSL, attr).map(|a| a.value())
+                };
                 if let Some(v) = v {
                     for p in v.split_whitespace() {
                         if p == "#all" {
@@ -1952,12 +2850,21 @@ fn excluded_namespaces(e: &NodeRef) -> XResult<HashSet<String>> {
                                 out.insert(u.to_string());
                             }
                         } else {
-                            let u = if p == "#default" { n.lookup_prefix("") } else { n.lookup_prefix(p) };
+                            let u = if p == "#default" {
+                                n.lookup_prefix("")
+                            } else {
+                                n.lookup_prefix(p)
+                            };
                             match u {
                                 Some(u) => {
                                     out.insert(u.to_string());
                                 }
-                                None => return serr("XTSE0808", format!("Undeclared prefix '{}' in {}", p, attr)),
+                                None => {
+                                    return serr(
+                                        "XTSE0808",
+                                        format!("Undeclared prefix '{}' in {}", p, attr),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1974,7 +2881,11 @@ pub fn inherited_attr(e: &NodeRef, name: &str) -> Option<String> {
     let mut cur = Some(e.clone());
     while let Some(n) = cur {
         if n.kind() == NodeKind::Element {
-            let v = if xsl_local(&n).is_some() { n.attr_value(name) } else { n.attribute(XSL, name).map(|a| a.value()) };
+            let v = if xsl_local(&n).is_some() {
+                n.attr_value(name)
+            } else {
+                n.attribute(XSL, name).map(|a| a.value())
+            };
             if let Some(v) = v {
                 return Some(v.trim().to_string());
             }
@@ -1993,7 +2904,9 @@ fn inherited_default_mode(e: &NodeRef, sc: &StaticContext) -> XResult<Option<QNa
 }
 
 fn expand_text(e: &NodeRef) -> bool {
-    inherited_attr(e, "expand-text").map(|v| matches!(v.as_str(), "yes" | "true" | "1")).unwrap_or(false)
+    inherited_attr(e, "expand-text")
+        .map(|v| matches!(v.as_str(), "yes" | "true" | "1"))
+        .unwrap_or(false)
 }
 
 fn parse_name_test(tok: &str, sc: &StaticContext) -> XResult<NameTest> {
@@ -2001,7 +2914,10 @@ fn parse_name_test(tok: &str, sc: &StaticContext) -> XResult<NameTest> {
         return Ok(NameTest::Any);
     }
     if let Some(p) = tok.strip_suffix(":*") {
-        let u = sc.namespaces.get(p).ok_or_else(|| XError::new("XTSE0280", format!("Undeclared prefix {}", p)))?;
+        let u = sc
+            .namespaces
+            .get(p)
+            .ok_or_else(|| XError::new("XTSE0280", format!("Undeclared prefix {}", p)))?;
         return Ok(NameTest::AnyLocal(Some(Rc::from(u.as_str()))));
     }
     if let Some(l) = tok.strip_prefix("*:") {
@@ -2017,7 +2933,12 @@ fn parse_name_test(tok: &str, sc: &StaticContext) -> XResult<NameTest> {
 }
 
 /// Parse an attribute value template (or text value template).
-pub fn parse_avt(s: &str, sc: &StaticContext, scope: &mut VarScope, tvt: bool) -> XResult<Vec<AvtPart>> {
+pub fn parse_avt(
+    s: &str,
+    sc: &StaticContext,
+    scope: &mut VarScope,
+    tvt: bool,
+) -> XResult<Vec<AvtPart>> {
     let code = if tvt { "XTSE0350" } else { "XTSE0350" };
     let mut parts = vec![];
     let mut lit = String::new();
@@ -2035,7 +2956,13 @@ pub fn parse_avt(s: &str, sc: &StaticContext, scope: &mut VarScope, tvt: bool) -
                 parts.push(AvtPart::Lit(Rc::from(lit.as_str())));
                 lit.clear();
             }
-            let (e, end) = parse_xpath_until_brace(s, i + 1, sc, scope).map_err(|e| if e.is("XPST0003") { XError::new(if tvt { "XTSE0350" } else { "XTSE0350" }, e.msg) } else { e })?;
+            let (e, end) = parse_xpath_until_brace(s, i + 1, sc, scope).map_err(|e| {
+                if e.is("XPST0003") {
+                    XError::new(if tvt { "XTSE0350" } else { "XTSE0350" }, e.msg)
+                } else {
+                    e
+                }
+            })?;
             parts.push(AvtPart::Expr(e));
             i = end + 1;
         } else if c == b'}' {
@@ -2044,7 +2971,10 @@ pub fn parse_avt(s: &str, sc: &StaticContext, scope: &mut VarScope, tvt: bool) -
                 i += 2;
                 continue;
             }
-            return serr(code, format!("Unmatched '}}' in attribute value template '{}'", s));
+            return serr(
+                code,
+                format!("Unmatched '}}' in attribute value template '{}'", s),
+            );
         } else {
             let ch = s[i..].chars().next().unwrap();
             lit.push(ch);
@@ -2057,19 +2987,38 @@ pub fn parse_avt(s: &str, sc: &StaticContext, scope: &mut VarScope, tvt: bool) -
     Ok(parts)
 }
 
-pub fn build_ser_params(attrs: &HashMap<String, String>, char_maps: &HashMap<QName, HashMap<char, String>>) -> XResult<SerParams> {
+pub fn build_ser_params(
+    attrs: &HashMap<String, String>,
+    char_maps: &HashMap<QName, HashMap<char, String>>,
+) -> XResult<SerParams> {
     let mut sp = SerParams::default();
     if let Some(pd) = attrs.get("#parameter-document") {
-        let path = crate::uri::to_file_path(pd).ok_or_else(|| XError::new("XTSE0090", "Cannot resolve parameter-document"))?;
-        let text = std::fs::read_to_string(&path).map_err(|e| XError::new("SEPM0017", format!("Cannot read parameter document: {}", e)))?;
-        let d = parse_document(&text, &ParseOptions { namespaces: true, ..Default::default() }).map_err(|e| XError::new("SEPM0017", e.to_string()))?;
+        let path = crate::uri::to_file_path(pd)
+            .ok_or_else(|| XError::new("XTSE0090", "Cannot resolve parameter-document"))?;
+        let text = std::fs::read_to_string(&path).map_err(|e| {
+            XError::new("SEPM0017", format!("Cannot read parameter document: {}", e))
+        })?;
+        let d = parse_document(
+            &text,
+            &ParseOptions {
+                namespaces: true,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| XError::new("SEPM0017", e.to_string()))?;
         sp = crate::xpath::lib_misc::ser_params_from_node(&d.root())?;
-        sp.omit_xml_declaration = attrs.get("omit-xml-declaration").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(sp.omit_xml_declaration);
+        sp.omit_xml_declaration = attrs
+            .get("omit-xml-declaration")
+            .map(|v| matches!(v.trim(), "yes" | "true" | "1"))
+            .unwrap_or(sp.omit_xml_declaration);
     }
     let mut method_set = false;
     for (k, v) in attrs {
         let v = v.trim();
-        let yn = |x: &str| -> XResult<bool> { parse_yes_no(x, k).map_err(|_| XError::new("XTSE0020", format!("Invalid value for {}", k))) };
+        let yn = |x: &str| -> XResult<bool> {
+            parse_yes_no(x, k)
+                .map_err(|_| XError::new("XTSE0020", format!("Invalid value for {}", k)))
+        };
         match k.as_str() {
             "method" => {
                 sp.method = method_from_str(v).ok_or_else(|| {
@@ -2101,7 +3050,9 @@ pub fn build_ser_params(attrs: &HashMap<String, String>, char_maps: &HashMap<QNa
             "media-type" => sp.media_type = Some(v.to_string()),
             "byte-order-mark" => sp.byte_order_mark = yn(v)?,
             "version" => sp.version = v.to_string(),
-            "json-node-output-method" => sp.json_node_output_method = method_from_str(v).unwrap_or(Method::Xml),
+            "json-node-output-method" => {
+                sp.json_node_output_method = method_from_str(v).unwrap_or(Method::Xml)
+            }
             "allow-duplicate-names" => sp.allow_duplicate_names = yn(v)?,
             "build-tree" | "parameter-document" | "#parameter-document" => {}
             "cdata-section-elements" | "suppress-indentation" => {
@@ -2123,7 +3074,9 @@ pub fn build_ser_params(attrs: &HashMap<String, String>, char_maps: &HashMap<QNa
                     if let Some(rest) = tok.strip_prefix("Q{") {
                         let e = rest.find('}').unwrap_or(0);
                         let q = QName::new(None, Some(&rest[..e]), &rest[e + 1..]);
-                        let m = char_maps.get(&q).ok_or_else(|| XError::new("XTSE1590", format!("Unknown character map {}", tok)))?;
+                        let m = char_maps.get(&q).ok_or_else(|| {
+                            XError::new("XTSE1590", format!("Unknown character map {}", tok))
+                        })?;
                         for (c, s) in m {
                             sp.character_map.insert(*c, s.clone());
                         }

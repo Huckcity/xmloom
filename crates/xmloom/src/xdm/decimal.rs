@@ -76,7 +76,10 @@ impl Decimal {
         }
     }
     pub fn neg(self) -> Decimal {
-        Decimal { m: -self.m, s: self.s }
+        Decimal {
+            m: -self.m,
+            s: self.s,
+        }
     }
     pub fn sub(self, o: Decimal) -> Option<Decimal> {
         self.add(o.neg())
@@ -171,14 +174,20 @@ impl Decimal {
             return self;
         }
         let d = pow10(self.s - s).unwrap_or(i128::MAX);
-        Decimal { m: round_div(self.m, d), s }
+        Decimal {
+            m: round_div(self.m, d),
+            s,
+        }
     }
     pub fn trunc(self) -> Decimal {
         if self.s == 0 {
             return self;
         }
         let d = pow10(self.s).unwrap_or(i128::MAX);
-        Decimal { m: self.m / d, s: 0 }
+        Decimal {
+            m: self.m / d,
+            s: 0,
+        }
     }
     pub fn floor(self) -> Decimal {
         let t = self.trunc();
@@ -276,7 +285,11 @@ impl Decimal {
             if s2 > 38 {
                 // too small: round
                 let extra = (s2 - 38) as u32;
-                let m = if extra > 38 { 0 } else { round_div(d.m, pow10(extra)?) };
+                let m = if extra > 38 {
+                    0
+                } else {
+                    round_div(d.m, pow10(extra)?)
+                };
                 return Some(Decimal::new(m, 38));
             }
             Some(Decimal::new(d.m, s2 as u32))
@@ -328,7 +341,10 @@ impl Decimal {
         self.trunc().m
     }
     pub fn abs(self) -> Decimal {
-        Decimal { m: self.m.abs(), s: self.s }
+        Decimal {
+            m: self.m.abs(),
+            s: self.s,
+        }
     }
 }
 
@@ -372,7 +388,9 @@ impl Ord for Decimal {
                 if ai != bi {
                     return ai.cmp(&bi);
                 }
-                self.to_f64().partial_cmp(&o.to_f64()).unwrap_or(Ordering::Equal)
+                self.to_f64()
+                    .partial_cmp(&o.to_f64())
+                    .unwrap_or(Ordering::Equal)
             }
         }
     }
@@ -388,9 +406,15 @@ impl fmt::Display for Decimal {
         let digits = d.m.unsigned_abs().to_string();
         let s = d.s as usize;
         let (ip, fp) = if digits.len() > s {
-            (digits[..digits.len() - s].to_string(), digits[digits.len() - s..].to_string())
+            (
+                digits[..digits.len() - s].to_string(),
+                digits[digits.len() - s..].to_string(),
+            )
         } else {
-            ("0".to_string(), format!("{}{}", "0".repeat(s - digits.len()), digits))
+            (
+                "0".to_string(),
+                format!("{}{}", "0".repeat(s - digits.len()), digits),
+            )
         };
         write!(f, "{}{}.{}", if neg { "-" } else { "" }, ip, fp)
     }

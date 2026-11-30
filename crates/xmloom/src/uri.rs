@@ -25,7 +25,8 @@ pub fn split(u: &str) -> Parts<'_> {
         let s = &rest[..i];
         if !s.is_empty()
             && s.chars().next().unwrap().is_ascii_alphabetic()
-            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.')
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.')
         {
             scheme = Some(s);
             rest = &rest[i + 1..];
@@ -37,7 +38,13 @@ pub fn split(u: &str) -> Parts<'_> {
         authority = Some(&r[..end]);
         rest = &r[end..];
     }
-    Parts { scheme, authority, path: rest, query, fragment }
+    Parts {
+        scheme,
+        authority,
+        path: rest,
+        query,
+        fragment,
+    }
 }
 
 pub fn is_absolute(u: &str) -> bool {
@@ -93,7 +100,13 @@ fn merge(base: &Parts, rel_path: &str) -> String {
 pub fn resolve(rel: &str, base: &str) -> Option<String> {
     let r = split(rel);
     if r.scheme.is_some() {
-        return Some(recompose(r.scheme, r.authority, &remove_dot_segments(r.path), r.query, r.fragment));
+        return Some(recompose(
+            r.scheme,
+            r.authority,
+            &remove_dot_segments(r.path),
+            r.query,
+            r.fragment,
+        ));
     }
     let b = split(base);
     b.scheme?;
@@ -119,7 +132,13 @@ pub fn resolve(rel: &str, base: &str) -> Option<String> {
     Some(recompose(b.scheme, auth, &path, query, r.fragment))
 }
 
-fn recompose(scheme: Option<&str>, auth: Option<&str>, path: &str, query: Option<&str>, frag: Option<&str>) -> String {
+fn recompose(
+    scheme: Option<&str>,
+    auth: Option<&str>,
+    path: &str,
+    query: Option<&str>,
+    frag: Option<&str>,
+) -> String {
     let mut s = String::new();
     if let Some(sc) = scheme {
         s.push_str(sc);
@@ -175,9 +194,19 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 pub fn path_to_uri(p: &std::path::Path) -> String {
-    let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|d| d.join(p)).unwrap_or(p.to_path_buf()) };
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|d| d.join(p))
+            .unwrap_or(p.to_path_buf())
+    };
     let s = abs.to_string_lossy().replace('\\', "/");
-    let s = if s.starts_with('/') { s } else { format!("/{}", s) };
+    let s = if s.starts_with('/') {
+        s
+    } else {
+        format!("/{}", s)
+    };
     let mut out = String::from("file://");
     for c in s.chars() {
         match c {
@@ -212,7 +241,11 @@ pub fn is_valid_uri_ref(s: &str) -> bool {
         if sch.is_empty() {
             return false;
         }
-        if sch.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)) && !sch.chars().next().unwrap().is_ascii_alphabetic() {
+        if sch
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+            && !sch.chars().next().unwrap().is_ascii_alphabetic()
+        {
             return false;
         }
     }

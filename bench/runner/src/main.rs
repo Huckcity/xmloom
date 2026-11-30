@@ -25,7 +25,9 @@ fn json_escape(s: &str) -> String {
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
 }
 
 fn main() {
@@ -67,14 +69,38 @@ fn main() {
         }
         "qt3" | "xslt30" => {
             let is_x = mode == "xslt30";
-            let suite = PathBuf::from(arg(&args, "--suite").unwrap_or(if is_x { "bench/corpus/xslt30".into() } else { "bench/corpus/qt3".into() }));
-            let out = PathBuf::from(arg(&args, "--out").unwrap_or(if is_x { "bench/results/xslt30.jsonl".into() } else { "bench/results/qt3.jsonl".into() }));
+            let suite = PathBuf::from(arg(&args, "--suite").unwrap_or(if is_x {
+                "bench/corpus/xslt30".into()
+            } else {
+                "bench/corpus/qt3".into()
+            }));
+            let out = PathBuf::from(arg(&args, "--out").unwrap_or(if is_x {
+                "bench/results/xslt30.jsonl".into()
+            } else {
+                "bench/results/qt3.jsonl".into()
+            }));
             let filter = arg(&args, "--filter");
-            let jobs: usize = arg(&args, "--jobs").and_then(|j| j.parse().ok()).unwrap_or(12);
-            let timeout: u64 = arg(&args, "--timeout").and_then(|j| j.parse().ok()).unwrap_or(120);
+            let jobs: usize = arg(&args, "--jobs")
+                .and_then(|j| j.parse().ok())
+                .unwrap_or(12);
+            let timeout: u64 = arg(&args, "--timeout")
+                .and_then(|j| j.parse().ok())
+                .unwrap_or(120);
             let with_results = args.iter().any(|a| a == "--results");
-            let sets = if is_x { xslt30::load_catalog(&suite) } else { qt3::load_catalog(&suite).0 };
-            let sets: Vec<PathBuf> = sets.into_iter().filter(|s| filter.as_ref().map(|f| s.to_string_lossy().contains(f.as_str())).unwrap_or(true)).collect();
+            let sets = if is_x {
+                xslt30::load_catalog(&suite)
+            } else {
+                qt3::load_catalog(&suite).0
+            };
+            let sets: Vec<PathBuf> = sets
+                .into_iter()
+                .filter(|s| {
+                    filter
+                        .as_ref()
+                        .map(|f| s.to_string_lossy().contains(f.as_str()))
+                        .unwrap_or(true)
+                })
+                .collect();
             std::fs::create_dir_all(out.parent().unwrap()).ok();
             let exe = std::env::current_exe().unwrap();
             let start = Instant::now();
@@ -131,9 +157,23 @@ fn main() {
             // summary
             let mut by: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
             for l in &lines {
-                let st = l.split("\"status\":\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("?").to_string();
-                let set = l.split("\"set\":\"").nth(1).and_then(|x| x.split('"').next()).unwrap_or("?").to_string();
-                let grp = if is_x { set.clone() } else { set.split('-').next().unwrap_or("?").to_string() };
+                let st = l
+                    .split("\"status\":\"")
+                    .nth(1)
+                    .and_then(|x| x.split('"').next())
+                    .unwrap_or("?")
+                    .to_string();
+                let set = l
+                    .split("\"set\":\"")
+                    .nth(1)
+                    .and_then(|x| x.split('"').next())
+                    .unwrap_or("?")
+                    .to_string();
+                let grp = if is_x {
+                    set.clone()
+                } else {
+                    set.split('-').next().unwrap_or("?").to_string()
+                };
                 *by.entry(grp).or_default().entry(st.clone()).or_default() += 1;
                 *by.entry("TOTAL".into()).or_default().entry(st).or_default() += 1;
             }
@@ -146,7 +186,20 @@ fn main() {
                 let e = *m.get("error").unwrap_or(&0);
                 let n = *m.get("n/a").unwrap_or(&0);
                 let tot = p + f + w + e;
-                println!("| {} | {} | {} | {} | {} | {} | {:.1} |", g, p, f, w, e, n, if tot > 0 { 100.0 * p as f64 / tot as f64 } else { 0.0 });
+                println!(
+                    "| {} | {} | {} | {} | {} | {} | {:.1} |",
+                    g,
+                    p,
+                    f,
+                    w,
+                    e,
+                    n,
+                    if tot > 0 {
+                        100.0 * p as f64 / tot as f64
+                    } else {
+                        0.0
+                    }
+                );
             }
             println!("elapsed {:.1}s", start.elapsed().as_secs_f64());
         }
@@ -154,9 +207,18 @@ fn main() {
             // runner profile RULES FILES...
             let rules = args[2].clone();
             let files: Vec<String> = args[3..].to_vec();
-            let guard = pprof::ProfilerGuardBuilder::default().frequency(997).blocklist(&["libc", "libgcc", "pthread", "vdso"]).build().unwrap();
+            let guard = pprof::ProfilerGuardBuilder::default()
+                .frequency(997)
+                .blocklist(&["libc", "libgcc", "pthread", "vdso"])
+                .build()
+                .unwrap();
             let ss = if rules.ends_with(".sch") {
-                xmloom::schematron::compile_schematron_file(std::path::Path::new(&rules), &Default::default()).unwrap().stylesheet
+                xmloom::schematron::compile_schematron_file(
+                    std::path::Path::new(&rules),
+                    &Default::default(),
+                )
+                .unwrap()
+                .stylesheet
             } else {
                 xmloom::xslt::compile_stylesheet_file(std::path::Path::new(&rules)).unwrap()
             };
@@ -172,13 +234,19 @@ fn main() {
                 let file = std::fs::File::create("/tmp/flame.svg").unwrap();
                 report.flamegraph(file).unwrap();
                 // text summary: self time per function
-                let mut selfc: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-                let mut incl: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+                let mut selfc: std::collections::HashMap<String, usize> =
+                    std::collections::HashMap::new();
+                let mut incl: std::collections::HashMap<String, usize> =
+                    std::collections::HashMap::new();
                 let mut total = 0;
                 for (frames, count) in report.data.iter() {
                     let count = *count as usize;
                     total += count;
-                    let names: Vec<String> = frames.frames.iter().map(|f| f.first().map(|s| s.name()).unwrap_or_default()).collect();
+                    let names: Vec<String> = frames
+                        .frames
+                        .iter()
+                        .map(|f| f.first().map(|s| s.name()).unwrap_or_default())
+                        .collect();
                     if let Some(first) = names.first() {
                         *selfc.entry(first.clone()).or_default() += count;
                     }

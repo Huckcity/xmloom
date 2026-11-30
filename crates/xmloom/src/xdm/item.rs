@@ -90,7 +90,11 @@ pub fn f64_exact_decimal(f: f64) -> Option<Decimal> {
     let sign = if bits >> 63 == 1 { -1i128 } else { 1 };
     let exp = ((bits >> 52) & 0x7ff) as i64;
     let frac = (bits & ((1u64 << 52) - 1)) as i128;
-    let (mant, e) = if exp == 0 { (frac, -1074) } else { (frac | (1i128 << 52), exp - 1075) };
+    let (mant, e) = if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1i128 << 52), exp - 1075)
+    };
     if e >= 0 {
         if e > 70 {
             return None;
@@ -174,7 +178,10 @@ pub fn map_key(a: &Atomic) -> MapKey {
             let s = d.secs.norm();
             MapKey::Dur(d.months, s.m, s.s)
         }
-        Atomic::QName(q) | Atomic::Notation(q) => MapKey::QName(q.ns.clone().unwrap_or_else(|| Rc::from("")), q.local.clone()),
+        Atomic::QName(q) | Atomic::Notation(q) => MapKey::QName(
+            q.ns.clone().unwrap_or_else(|| Rc::from("")),
+            q.local.clone(),
+        ),
         Atomic::HexBinary(b) => MapKey::Bin(0, b.clone()),
         Atomic::Base64Binary(b) => MapKey::Bin(1, b.clone()),
     }

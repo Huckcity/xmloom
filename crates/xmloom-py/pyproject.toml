@@ -1,0 +1,23 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "xmloom"
+description = "XSLT 3.0, XPath 3.1 and Schematron (incl. EN 16931 / Peppol e-invoice validation) in pure Rust — no Java"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+keywords = ["xslt", "xpath", "schematron", "xml", "e-invoicing", "peppol", "en16931", "xrechnung"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Rust",
+  "Topic :: Text Processing :: Markup :: XML",
+]
+
+[project.urls]
+Homepage = "https://github.com/Huckcity/xmloom"
+
+[tool.maturin]
+python-source = "python"
+module-name = "xmloom._xmloom"

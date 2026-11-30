@@ -1,0 +1,15 @@
+[package]
+name = "xmloom-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "_xmloom"
+crate-type = ["cdylib"]
+
+[dependencies]
+xmloom = { path = "../xmloom" }
+pyo3 = { version = "0.25", features = ["extension-module", "abi3-py39"] }

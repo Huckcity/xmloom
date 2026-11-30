@@ -26,7 +26,14 @@ pub enum Axis {
 
 impl Axis {
     pub fn is_reverse(self) -> bool {
-        matches!(self, Axis::Parent | Axis::Ancestor | Axis::PrecedingSibling | Axis::Preceding | Axis::AncestorOrSelf)
+        matches!(
+            self,
+            Axis::Parent
+                | Axis::Ancestor
+                | Axis::PrecedingSibling
+                | Axis::Preceding
+                | Axis::AncestorOrSelf
+        )
     }
     pub fn from_name(s: &str) -> Option<Axis> {
         Some(match s {

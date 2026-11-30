@@ -48,11 +48,15 @@ pub enum Collation {
     /// ASCII case-insensitive (HTML)
     AsciiCI,
     /// UCA approximation with strength (primary = ignore case & accents, secondary = ignore case)
-    Uca { strength: u8, numeric: bool },
+    Uca {
+        strength: u8,
+        numeric: bool,
+    },
 }
 
 pub const CODEPOINT: &str = "http://www.w3.org/2005/xpath-functions/collation/codepoint";
-pub const HTML_CI: &str = "http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive";
+pub const HTML_CI: &str =
+    "http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive";
 pub const UCA: &str = "http://www.w3.org/2013/collation/UCA";
 
 impl Collation {
@@ -83,7 +87,8 @@ impl Collation {
                         }
                         "numeric" => numeric = v == "yes",
                         "fallback" => fallback = v != "no",
-                        "lang" | "caseFirst" | "alternate" | "backwards" | "normalization" | "caseLevel" | "maxVariable" | "reorder" | "version" => {}
+                        "lang" | "caseFirst" | "alternate" | "backwards" | "normalization"
+                        | "caseLevel" | "maxVariable" | "reorder" | "version" => {}
                         _ => {
                             if !fallback {
                                 return None;
@@ -103,7 +108,10 @@ impl Collation {
             Collation::Uca { strength, .. } => {
                 use unicode_normalization::UnicodeNormalization;
                 if *strength <= 1 {
-                    s.nfd().filter(|c| !is_combining(*c)).flat_map(|c| c.to_lowercase()).collect()
+                    s.nfd()
+                        .filter(|c| !is_combining(*c))
+                        .flat_map(|c| c.to_lowercase())
+                        .collect()
                 } else if *strength == 2 {
                     s.nfd().flat_map(|c| c.to_lowercase()).collect()
                 } else {
@@ -159,8 +167,16 @@ fn numeric_cmp(a: &str, b: &str) -> Ordering {
             while j < bc.len() && bc[j].is_ascii_digit() {
                 j += 1;
             }
-            let na: String = ac[si..i].iter().collect::<String>().trim_start_matches('0').to_string();
-            let nb: String = bc[sj..j].iter().collect::<String>().trim_start_matches('0').to_string();
+            let na: String = ac[si..i]
+                .iter()
+                .collect::<String>()
+                .trim_start_matches('0')
+                .to_string();
+            let nb: String = bc[sj..j]
+                .iter()
+                .collect::<String>()
+                .trim_start_matches('0')
+                .to_string();
             let o = na.len().cmp(&nb.len()).then(na.cmp(&nb));
             if o != Ordering::Equal {
                 return o;
@@ -234,7 +250,14 @@ pub struct CmpCtx<'a> {
 }
 
 fn type_err(a: &Atomic, b: &Atomic) -> XError {
-    XError::new("XPTY0004", format!("Cannot compare xs:{} with xs:{}", a.type_of().local_name(), b.type_of().local_name()))
+    XError::new(
+        "XPTY0004",
+        format!(
+            "Cannot compare xs:{} with xs:{}",
+            a.type_of().local_name(),
+            b.type_of().local_name()
+        ),
+    )
 }
 
 /// Value comparison of two atomic values (untypedAtomic already cast as needed by caller:
@@ -258,10 +281,17 @@ pub fn compare_atomic(a: &Atomic, b: &Atomic, op: CmpOp, cx: &CmpCtx) -> XResult
 pub fn compare_order(a: &Atomic, b: &Atomic, op: CmpOp, cx: &CmpCtx) -> XResult<Option<Ordering>> {
     let ordered = !matches!(op, CmpOp::Eq | CmpOp::Ne);
     match (a, b) {
-        (Atomic::String(..) | Atomic::Untyped(_) | Atomic::AnyURI(_), Atomic::String(..) | Atomic::Untyped(_) | Atomic::AnyURI(_)) => {
+        (
+            Atomic::String(..) | Atomic::Untyped(_) | Atomic::AnyURI(_),
+            Atomic::String(..) | Atomic::Untyped(_) | Atomic::AnyURI(_),
+        ) => {
             let (x, y) = (a.to_str(), b.to_str());
             if !ordered {
-                return Ok(Some(if cx.collation.equal(&x, &y) { Ordering::Equal } else { Ordering::Less }));
+                return Ok(Some(if cx.collation.equal(&x, &y) {
+                    Ordering::Equal
+                } else {
+                    Ordering::Less
+                }));
             }
             Ok(Some(cx.collation.compare(&x, &y)))
         }
@@ -270,12 +300,18 @@ pub fn compare_order(a: &Atomic, b: &Atomic, op: CmpOp, cx: &CmpCtx) -> XResult<
         (Atomic::Duration(x, tx), Atomic::Duration(y, ty)) => {
             if ordered {
                 match (tx, ty) {
-                    (AT::YearMonthDuration, AT::YearMonthDuration) => Ok(Some(x.months.cmp(&y.months))),
+                    (AT::YearMonthDuration, AT::YearMonthDuration) => {
+                        Ok(Some(x.months.cmp(&y.months)))
+                    }
                     (AT::DayTimeDuration, AT::DayTimeDuration) => Ok(Some(x.secs.cmp(&y.secs))),
                     _ => Err(type_err(a, b)),
                 }
             } else {
-                Ok(Some(if x.months == y.months && x.secs == y.secs { Ordering::Equal } else { Ordering::Less }))
+                Ok(Some(if x.months == y.months && x.secs == y.secs {
+                    Ordering::Equal
+                } else {
+                    Ordering::Less
+                }))
             }
         }
         (Atomic::DateTime(x, tx), Atomic::DateTime(y, ty)) => {
@@ -283,7 +319,12 @@ pub fn compare_order(a: &Atomic, b: &Atomic, op: CmpOp, cx: &CmpCtx) -> XResult<
                 return Err(type_err(a, b));
             }
             let p = tx.primitive();
-            if ordered && matches!(p, AT::GYearMonth | AT::GYear | AT::GMonthDay | AT::GDay | AT::GMonth) {
+            if ordered
+                && matches!(
+                    p,
+                    AT::GYearMonth | AT::GYear | AT::GMonthDay | AT::GDay | AT::GMonth
+                )
+            {
                 return Err(type_err(a, b));
             }
             Ok(Some(dt_compare(x, y, p, cx.implicit_tz)))
@@ -292,9 +333,14 @@ pub fn compare_order(a: &Atomic, b: &Atomic, op: CmpOp, cx: &CmpCtx) -> XResult<
             if ordered {
                 return Err(type_err(a, b));
             }
-            Ok(Some(if x == y { Ordering::Equal } else { Ordering::Less }))
+            Ok(Some(if x == y {
+                Ordering::Equal
+            } else {
+                Ordering::Less
+            }))
         }
-        (Atomic::HexBinary(x), Atomic::HexBinary(y)) | (Atomic::Base64Binary(x), Atomic::Base64Binary(y)) => Ok(Some(x.cmp(y))),
+        (Atomic::HexBinary(x), Atomic::HexBinary(y))
+        | (Atomic::Base64Binary(x), Atomic::Base64Binary(y)) => Ok(Some(x.cmp(y))),
         _ => Err(type_err(a, b)),
     }
 }
@@ -321,7 +367,9 @@ pub fn dt_compare(x: &DT, y: &DT, prim: AT, implicit_tz: i16) -> Ordering {
 /// comments/PIs, anyURI-less namespace nodes as string).
 pub fn node_typed_value(n: &NodeRef) -> Atomic {
     match n.kind() {
-        NodeKind::Comment | NodeKind::PI | NodeKind::Namespace => Atomic::String(n.string_value_rc(), AT::String),
+        NodeKind::Comment | NodeKind::PI | NodeKind::Namespace => {
+            Atomic::String(n.string_value_rc(), AT::String)
+        }
         _ => Atomic::Untyped(n.string_value_rc()),
     }
 }
@@ -380,13 +428,18 @@ pub fn deep_equal_item(x: &Item, y: &Item, cx: &CmpCtx) -> XResult<bool> {
             }
             Ok(true)
         }
-        (Item::Function(_), _) | (_, Item::Function(_)) => Err(XError::new("FOTY0015", "deep-equal applied to a function item")),
+        (Item::Function(_), _) | (_, Item::Function(_)) => Err(XError::new(
+            "FOTY0015",
+            "deep-equal applied to a function item",
+        )),
         _ => Ok(false),
     }
 }
 
 fn significant_children(n: &NodeRef) -> Vec<NodeRef> {
-    n.children().filter(|c| !matches!(c.kind(), NodeKind::Comment | NodeKind::PI)).collect()
+    n.children()
+        .filter(|c| !matches!(c.kind(), NodeKind::Comment | NodeKind::PI))
+        .collect()
 }
 
 pub fn deep_equal_node(a: &NodeRef, b: &NodeRef, cx: &CmpCtx) -> bool {
@@ -428,7 +481,9 @@ fn children_eq(a: &NodeRef, b: &NodeRef, cx: &CmpCtx) -> bool {
     if ca.len() != cb.len() {
         return false;
     }
-    ca.iter().zip(cb.iter()).all(|(x, y)| deep_equal_node(x, y, cx))
+    ca.iter()
+        .zip(cb.iter())
+        .all(|(x, y)| deep_equal_node(x, y, cx))
 }
 
 // ---------------- arithmetic ----------------
@@ -546,30 +601,78 @@ pub fn arith(a: &Atomic, b: &Atomic, op: ArithOp, implicit_tz: i16) -> XResult<A
     if a.is_numeric() && b.is_numeric() {
         return arith_numeric(a, b, op);
     }
-    let terr = || XError::new("XPTY0004", format!("Arithmetic {:?} not defined on xs:{} and xs:{}", op, a.type_of().local_name(), b.type_of().local_name()));
+    let terr = || {
+        XError::new(
+            "XPTY0004",
+            format!(
+                "Arithmetic {:?} not defined on xs:{} and xs:{}",
+                op,
+                a.type_of().local_name(),
+                b.type_of().local_name()
+            ),
+        )
+    };
     match (a, b) {
-        (Atomic::Duration(x, tx), Atomic::Duration(y, ty)) => {
-            match (tx, ty, op) {
-                (AT::YearMonthDuration, AT::YearMonthDuration, ArithOp::Add) => Ok(Atomic::Duration(Duration { months: x.months.checked_add(y.months).ok_or_else(|| XError::new("FODT0002", "duration overflow"))?, secs: Decimal::ZERO }, AT::YearMonthDuration)),
-                (AT::YearMonthDuration, AT::YearMonthDuration, ArithOp::Sub) => Ok(Atomic::Duration(Duration { months: x.months.checked_sub(y.months).ok_or_else(|| XError::new("FODT0002", "duration overflow"))?, secs: Decimal::ZERO }, AT::YearMonthDuration)),
-                (AT::YearMonthDuration, AT::YearMonthDuration, ArithOp::Div) => {
-                    if y.months == 0 {
-                        return Err(XError::new("FOAR0001", "Division by zero duration"));
-                    }
-                    dec_result(Decimal::from_i128(x.months as i128).div(Decimal::from_i128(y.months as i128)))
+        (Atomic::Duration(x, tx), Atomic::Duration(y, ty)) => match (tx, ty, op) {
+            (AT::YearMonthDuration, AT::YearMonthDuration, ArithOp::Add) => Ok(Atomic::Duration(
+                Duration {
+                    months: x
+                        .months
+                        .checked_add(y.months)
+                        .ok_or_else(|| XError::new("FODT0002", "duration overflow"))?,
+                    secs: Decimal::ZERO,
+                },
+                AT::YearMonthDuration,
+            )),
+            (AT::YearMonthDuration, AT::YearMonthDuration, ArithOp::Sub) => Ok(Atomic::Duration(
+                Duration {
+                    months: x
+                        .months
+                        .checked_sub(y.months)
+                        .ok_or_else(|| XError::new("FODT0002", "duration overflow"))?,
+                    secs: Decimal::ZERO,
+                },
+                AT::YearMonthDuration,
+            )),
+            (AT::YearMonthDuration, AT::YearMonthDuration, ArithOp::Div) => {
+                if y.months == 0 {
+                    return Err(XError::new("FOAR0001", "Division by zero duration"));
                 }
-                (AT::DayTimeDuration, AT::DayTimeDuration, ArithOp::Add) => Ok(Atomic::Duration(Duration { months: 0, secs: x.secs.add(y.secs).ok_or_else(|| XError::new("FODT0002", "duration overflow"))? }, AT::DayTimeDuration)),
-                (AT::DayTimeDuration, AT::DayTimeDuration, ArithOp::Sub) => Ok(Atomic::Duration(Duration { months: 0, secs: x.secs.sub(y.secs).ok_or_else(|| XError::new("FODT0002", "duration overflow"))? }, AT::DayTimeDuration)),
-                (AT::DayTimeDuration, AT::DayTimeDuration, ArithOp::Div) => {
-                    if y.secs.is_zero() {
-                        return Err(XError::new("FOAR0001", "Division by zero duration"));
-                    }
-                    dec_result(x.secs.div(y.secs))
-                }
-                _ => Err(terr()),
+                dec_result(
+                    Decimal::from_i128(x.months as i128).div(Decimal::from_i128(y.months as i128)),
+                )
             }
-        }
-        (Atomic::Duration(x, tx), n) | (n, Atomic::Duration(x, tx)) if n.is_numeric() && matches!(tx, AT::YearMonthDuration | AT::DayTimeDuration) => {
+            (AT::DayTimeDuration, AT::DayTimeDuration, ArithOp::Add) => Ok(Atomic::Duration(
+                Duration {
+                    months: 0,
+                    secs: x
+                        .secs
+                        .add(y.secs)
+                        .ok_or_else(|| XError::new("FODT0002", "duration overflow"))?,
+                },
+                AT::DayTimeDuration,
+            )),
+            (AT::DayTimeDuration, AT::DayTimeDuration, ArithOp::Sub) => Ok(Atomic::Duration(
+                Duration {
+                    months: 0,
+                    secs: x
+                        .secs
+                        .sub(y.secs)
+                        .ok_or_else(|| XError::new("FODT0002", "duration overflow"))?,
+                },
+                AT::DayTimeDuration,
+            )),
+            (AT::DayTimeDuration, AT::DayTimeDuration, ArithOp::Div) => {
+                if y.secs.is_zero() {
+                    return Err(XError::new("FOAR0001", "Division by zero duration"));
+                }
+                dec_result(x.secs.div(y.secs))
+            }
+            _ => Err(terr()),
+        },
+        (Atomic::Duration(x, tx), n) | (n, Atomic::Duration(x, tx))
+            if n.is_numeric() && matches!(tx, AT::YearMonthDuration | AT::DayTimeDuration) =>
+        {
             let dur_first = matches!(a, Atomic::Duration(..));
             match op {
                 ArithOp::Mul => {}
@@ -606,11 +709,20 @@ pub fn arith(a: &Atomic, b: &Atomic, op: ArithOp, implicit_tz: i16) -> XResult<A
                     }
                 }
                 .ok_or_else(|| XError::new("FODT0002", "Duration overflow"))?;
-                let months = r.round(0, false).ok_or_else(|| XError::new("FODT0002", "overflow"))?.m;
+                let months = r
+                    .round(0, false)
+                    .ok_or_else(|| XError::new("FODT0002", "overflow"))?
+                    .m;
                 if months.abs() > i64::MAX as i128 {
                     return Err(XError::new("FODT0002", "Duration overflow"));
                 }
-                Ok(Atomic::Duration(Duration { months: months as i64, secs: Decimal::ZERO }, AT::YearMonthDuration))
+                Ok(Atomic::Duration(
+                    Duration {
+                        months: months as i64,
+                        secs: Decimal::ZERO,
+                    },
+                    AT::YearMonthDuration,
+                ))
             } else {
                 let r = if op == ArithOp::Mul {
                     match factor {
@@ -628,7 +740,10 @@ pub fn arith(a: &Atomic, b: &Atomic, op: ArithOp, implicit_tz: i16) -> XResult<A
                 .ok_or_else(|| XError::new("FODT0002", "Duration overflow"))?;
                 // round to microsecond precision? keep up to 6 fractional digits
                 let r = r.round_to_scale(6).norm();
-                Ok(Atomic::Duration(Duration { months: 0, secs: r }, AT::DayTimeDuration))
+                Ok(Atomic::Duration(
+                    Duration { months: 0, secs: r },
+                    AT::DayTimeDuration,
+                ))
             }
         }
         (Atomic::DateTime(x, tx), Atomic::DateTime(y, ty)) if op == ArithOp::Sub => {
@@ -645,23 +760,40 @@ pub fn arith(a: &Atomic, b: &Atomic, op: ArithOp, implicit_tz: i16) -> XResult<A
                 y2.month = 12;
                 y2.day = 31;
             }
-            let d = x2.timeline(implicit_tz).sub(y2.timeline(implicit_tz)).ok_or_else(overflow)?;
-            Ok(Atomic::Duration(Duration { months: 0, secs: d }, AT::DayTimeDuration))
+            let d = x2
+                .timeline(implicit_tz)
+                .sub(y2.timeline(implicit_tz))
+                .ok_or_else(overflow)?;
+            Ok(Atomic::Duration(
+                Duration { months: 0, secs: d },
+                AT::DayTimeDuration,
+            ))
         }
-        (Atomic::DateTime(x, tx), Atomic::Duration(d, td)) | (Atomic::Duration(d, td), Atomic::DateTime(x, tx)) => {
+        (Atomic::DateTime(x, tx), Atomic::Duration(d, td))
+        | (Atomic::Duration(d, td), Atomic::DateTime(x, tx)) => {
             let dt_first = matches!(a, Atomic::DateTime(..));
             if !(op == ArithOp::Add || (op == ArithOp::Sub && dt_first)) {
                 return Err(terr());
             }
             let p = tx.primitive();
-            if !matches!(p, AT::DateTime | AT::Date | AT::Time) || !matches!(td, AT::YearMonthDuration | AT::DayTimeDuration) {
+            if !matches!(p, AT::DateTime | AT::Date | AT::Time)
+                || !matches!(td, AT::YearMonthDuration | AT::DayTimeDuration)
+            {
                 return Err(terr());
             }
             if p == AT::Time && *td == AT::YearMonthDuration {
                 return Err(terr());
             }
-            let dd = if op == ArithOp::Sub { Duration { months: -d.months, secs: d.secs.neg() } } else { *d };
-            let mut r = add_duration(x, &dd).ok_or_else(|| XError::new("FODT0001", "Date/time overflow"))?;
+            let dd = if op == ArithOp::Sub {
+                Duration {
+                    months: -d.months,
+                    secs: d.secs.neg(),
+                }
+            } else {
+                *d
+            };
+            let mut r = add_duration(x, &dd)
+                .ok_or_else(|| XError::new("FODT0001", "Date/time overflow"))?;
             if p == AT::Date {
                 r.hour = 0;
                 r.minute = 0;

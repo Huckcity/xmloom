@@ -62,7 +62,9 @@ pub enum KeyVal {
 }
 
 fn ss_of(c: &Ctx) -> XResult<Rc<Stylesheet>> {
-    c.xslt.clone().ok_or_else(|| XError::new("XTDE0000", "No stylesheet"))
+    c.xslt
+        .clone()
+        .ok_or_else(|| XError::new("XTDE0000", "No stylesheet"))
 }
 
 // ---------------------------------------------------------------------------
@@ -124,16 +126,22 @@ impl Transform {
             env.static_base_uri = ss.base_uri.clone();
         }
         for (k, v) in &ss.decimal_formats {
-            env.decimal_formats.borrow_mut().insert(k.clone(), v.clone());
+            env.decimal_formats
+                .borrow_mut()
+                .insert(k.clone(), v.clone());
         }
         *env.namespaces.borrow_mut() = ss.namespaces.clone();
         let env = Rc::new(env);
         let mut ctx = Ctx::new(env.clone());
         ctx.xslt = Some(ss.clone());
-        ctx.globals = ss.globals.iter().map(|g| match &g.static_value {
-            Some(v) => GlobalSlot::Done(v.clone()),
-            None => GlobalSlot::Pending,
-        }).collect();
+        ctx.globals = ss
+            .globals
+            .iter()
+            .map(|g| match &g.static_value {
+                Some(v) => GlobalSlot::Done(v.clone()),
+                None => GlobalSlot::Pending,
+            })
+            .collect();
         for (q, v) in self.params {
             ctx.xs.params.insert(q, v);
         }
@@ -142,7 +150,11 @@ impl Transform {
         let source = match self.source {
             Some(Item::Node(n)) => {
                 let d = strip_doc(&mut ctx, &n.doc);
-                Some(Item::Node(if Rc::ptr_eq(&d, &n.doc) { n } else { d.root() }))
+                Some(Item::Node(if Rc::ptr_eq(&d, &n.doc) {
+                    n
+                } else {
+                    d.root()
+                }))
             }
             other => other,
         };
@@ -161,36 +173,71 @@ impl Transform {
         }
         if let (Some(t), Some(g)) = (&ss.global_context_item_type, &ctx.xs.global_context) {
             if !t.matches(&[g.clone()]) {
-                return Err(XError::new("XTTE0590", "Global context item does not match required type"));
+                return Err(XError::new(
+                    "XTTE0590",
+                    "Global context item does not match required type",
+                ));
             }
         }
-        if ss.global_context_item_use.as_deref() == Some("required") && ctx.xs.global_context.is_none() {
+        if ss.global_context_item_use.as_deref() == Some("required")
+            && ctx.xs.global_context.is_none()
+        {
             return Err(XError::new("XTDE3086", "A global context item is required"));
         }
         // check required params early
         for (i, g) in ss.globals.iter().enumerate() {
-            if g.is_param && g.required && !ctx.xs.params.contains_key(&g.name) && g.static_value.is_none() {
+            if g.is_param
+                && g.required
+                && !ctx.xs.params.contains_key(&g.name)
+                && g.static_value.is_none()
+            {
                 let _ = i;
-                return Err(XError::new("XTDE0050", format!("Required parameter ${} not supplied", g.name.lexical())));
+                return Err(XError::new(
+                    "XTDE0050",
+                    format!("Required parameter ${} not supplied", g.name.lexical()),
+                ));
             }
         }
         let ser = ss.outputs.get(&None).cloned().unwrap_or_default();
-        let build_tree = !self.raw_result && !matches!(ser.method, crate::xml::serialize::Method::Json | crate::xml::serialize::Method::Adaptive);
+        let build_tree = !self.raw_result
+            && !matches!(
+                ser.method,
+                crate::xml::serialize::Method::Json | crate::xml::serialize::Method::Adaptive
+            );
         if build_tree {
             ctx.xs.out.push_document();
         } else {
             ctx.xs.out.push_seq();
         }
         if let Some((fname, args)) = &self.initial_function {
-            let idx = ss.fn_index.get(&(fname.clone(), args.len())).copied().ok_or_else(|| XError::new("XTDE0041", format!("No function {}#{}", fname.lexical(), args.len())))?;
+            let idx = ss
+                .fn_index
+                .get(&(fname.clone(), args.len()))
+                .copied()
+                .ok_or_else(|| {
+                    XError::new(
+                        "XTDE0041",
+                        format!("No function {}#{}", fname.lexical(), args.len()),
+                    )
+                })?;
             let r = call_user_function(&mut ctx, idx, args.clone())?;
             ctx.xs.out.items(r)?;
         } else if let Some(t) = &self.initial_template {
-            let ti = *ss.named.get(t).ok_or_else(|| XError::new("XTDE0040", format!("No template named {}", t.lexical())))?;
-            let focus = ctx.xs.global_context.clone().map(|i| Focus { item: i, pos: 1, size: 1 });
+            let ti = *ss.named.get(t).ok_or_else(|| {
+                XError::new("XTDE0040", format!("No template named {}", t.lexical()))
+            })?;
+            let focus = ctx.xs.global_context.clone().map(|i| Focus {
+                item: i,
+                pos: 1,
+                size: 1,
+            });
             ctx.focus = focus;
             ctx.xs.current_item = ctx.focus.as_ref().map(|f| f.item.clone());
-            let params: Vec<(QName, Rc<Seq>, bool)> = self.template_params.iter().map(|(q, v, t)| (q.clone(), Rc::new(v.clone()), *t)).collect();
+            let params: Vec<(QName, Rc<Seq>, bool)> = self
+                .template_params
+                .iter()
+                .map(|(q, v, t)| (q.clone(), Rc::new(v.clone()), *t))
+                .collect();
             invoke_template(&mut ctx, ti, params, None)?;
         } else {
             let sel = match &self.initial_match_selection {
@@ -199,20 +246,39 @@ impl Transform {
             };
             if sel.is_empty() && self.initial_match_selection.is_none() {
                 if ss.has_initial_template {
-                    let ti = ss.named[&QName::new(Some("xsl"), Some(compile::XSL), "initial-template")];
-                    ctx.focus = ctx.xs.global_context.clone().map(|i| Focus { item: i, pos: 1, size: 1 });
+                    let ti =
+                        ss.named[&QName::new(Some("xsl"), Some(compile::XSL), "initial-template")];
+                    ctx.focus = ctx.xs.global_context.clone().map(|i| Focus {
+                        item: i,
+                        pos: 1,
+                        size: 1,
+                    });
                     invoke_template(&mut ctx, ti, vec![], None)?;
                 } else {
-                    return Err(XError::new("XTDE0040", "No source document and no initial template"));
+                    return Err(XError::new(
+                        "XTDE0040",
+                        "No source document and no initial template",
+                    ));
                 }
             } else {
-                let mode = if self.initial_mode_set { self.initial_mode.clone() } else { ss.default_mode.clone() };
+                let mode = if self.initial_mode_set {
+                    self.initial_mode.clone()
+                } else {
+                    ss.default_mode.clone()
+                };
                 if let Some(m) = &mode {
                     if !ss.modes.contains_key(&Some(m.clone())) {
-                        return Err(XError::new("XTDE0045", format!("Initial mode {} does not exist", m.lexical())));
+                        return Err(XError::new(
+                            "XTDE0045",
+                            format!("Initial mode {} does not exist", m.lexical()),
+                        ));
                     }
                 }
-                let params: Vec<(QName, Rc<Seq>, bool)> = self.template_params.iter().map(|(q, v, t)| (q.clone(), Rc::new(v.clone()), *t)).collect();
+                let params: Vec<(QName, Rc<Seq>, bool)> = self
+                    .template_params
+                    .iter()
+                    .map(|(q, v, t)| (q.clone(), Rc::new(v.clone()), *t))
+                    .collect();
                 apply_templates_to(&mut ctx, sel, &mode, &params, &Rc::new(HashMap::new()))?;
             }
         }
@@ -235,7 +301,13 @@ impl Transform {
             }
             None => (principal, ser),
         };
-        Ok(TransformResult { principal, ser, secondary, messages: msgs, build_tree })
+        Ok(TransformResult {
+            principal,
+            ser,
+            secondary,
+            messages: msgs,
+            build_tree,
+        })
     }
 }
 
@@ -296,7 +368,13 @@ pub fn strip_doc(c: &mut Ctx, d: &Rc<Document>) -> Rc<Document> {
                 }
                 let strip_here = !pres && strip_decision(ss, n.name_ref().unwrap());
                 for ch in n.children() {
-                    if strip_here && ch.kind() == NodeKind::Text && ch.value().chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r')) {
+                    if strip_here
+                        && ch.kind() == NodeKind::Text
+                        && ch
+                            .value()
+                            .chars()
+                            .all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))
+                    {
                         continue;
                     }
                     rec(b, &ch, ss, pres);
@@ -339,7 +417,12 @@ pub fn maybe_strip(c: &mut Ctx, d: Rc<Document>) -> Rc<Document> {
 pub fn eval_global(c: &mut Ctx, idx: usize) -> XResult<Rc<Seq>> {
     let ss = match &c.xslt {
         Some(s) => s.clone(),
-        None => return Err(XError::new("XPDY0002", format!("Global variable {} has no value", idx))),
+        None => {
+            return Err(XError::new(
+                "XPDY0002",
+                format!("Global variable {} has no value", idx),
+            ))
+        }
     };
     let g = &ss.globals[idx];
     if let Some(v) = &g.static_value {
@@ -348,17 +431,29 @@ pub fn eval_global(c: &mut Ctx, idx: usize) -> XResult<Rc<Seq>> {
     if g.is_param {
         if let Some(v) = c.xs.params.get(&g.name).cloned() {
             let v = match &g.as_type {
-                Some(t) => c.coerce(v, t, || format!("parameter ${}", g.name.lexical())).map_err(|e| XError::new("XTTE0590", e.msg))?,
+                Some(t) => c
+                    .coerce(v, t, || format!("parameter ${}", g.name.lexical()))
+                    .map_err(|e| XError::new("XTTE0590", e.msg))?,
                 None => v,
             };
             return Ok(Rc::new(v));
         }
         if g.required {
-            return Err(XError::new("XTDE0050", format!("Required parameter ${} not supplied", g.name.lexical())));
+            return Err(XError::new(
+                "XTDE0050",
+                format!("Required parameter ${} not supplied", g.name.lexical()),
+            ));
         }
     }
     let saved_frame = std::mem::replace(&mut c.frame, vec![empty_rc(); g.frame_size.max(1)]);
-    let saved_focus = std::mem::replace(&mut c.focus, c.xs.global_context.clone().map(|i| Focus { item: i, pos: 1, size: 1 }));
+    let saved_focus = std::mem::replace(
+        &mut c.focus,
+        c.xs.global_context.clone().map(|i| Focus {
+            item: i,
+            pos: 1,
+            size: 1,
+        }),
+    );
     let saved_cur = std::mem::replace(&mut c.xs.current_item, c.xs.global_context.clone());
     let saved_tmpl = c.xs.current_template.take();
     let saved_group = c.xs.current_group.take();
@@ -389,7 +484,20 @@ pub fn call_user_function(c: &mut Ctx, i: usize, args: Vec<Seq>) -> XResult<Seq>
     let mut key = vec![];
     for (k, a) in args.into_iter().enumerate() {
         let (slot, t) = &f.params[k];
-        let v = if t.is_any() { a } else { c.coerce(a, t, || format!("argument {} of {}()", k + 1, f.name.lexical())).map_err(|e| if e.is("XPTY0004") { XError::new("XPTY0004", e.msg) } else { e })? };
+        let v = if t.is_any() {
+            a
+        } else {
+            c.coerce(a, t, || {
+                format!("argument {} of {}()", k + 1, f.name.lexical())
+            })
+            .map_err(|e| {
+                if e.is("XPTY0004") {
+                    XError::new("XPTY0004", e.msg)
+                } else {
+                    e
+                }
+            })?
+        };
         if f.cache {
             key.push(format!("{:?}", v));
         }
@@ -430,7 +538,12 @@ pub fn call_user_function(c: &mut Ctx, i: usize, args: Vec<Seq>) -> XResult<Seq>
     c.xs.regex_groups = saved_rx;
     c.depth -= 1;
     r?;
-    let out = if f.ret.is_any() { out } else { c.coerce(out, &f.ret, || format!("result of {}()", f.name.lexical())).map_err(|e| XError::new("XTTE0780", e.msg))? };
+    let out = if f.ret.is_any() {
+        out
+    } else {
+        c.coerce(out, &f.ret, || format!("result of {}()", f.name.lexical()))
+            .map_err(|e| XError::new("XTTE0780", e.msg))?
+    };
     if f.cache {
         c.xs.fn_cache.insert((i, key), out.clone());
     }
@@ -440,11 +553,21 @@ pub fn call_user_function(c: &mut Ctx, i: usize, args: Vec<Seq>) -> XResult<Seq>
 pub fn user_function_item(c: &mut Ctx, i: usize) -> XResult<Function> {
     let ss = ss_of(c)?;
     let f = &ss.functions[i];
-    Ok(Function { kind: FnKind::User(i), name: Some(f.name.clone()), arity: f.params.len(), sig: Rc::new(FuncType { params: f.params.iter().map(|(_, t)| t.clone()).collect(), ret: f.ret.clone() }) })
+    Ok(Function {
+        kind: FnKind::User(i),
+        name: Some(f.name.clone()),
+        arity: f.params.len(),
+        sig: Rc::new(FuncType {
+            params: f.params.iter().map(|(_, t)| t.clone()).collect(),
+            ret: f.ret.clone(),
+        }),
+    })
 }
 
 pub fn lookup_user_function(c: &Ctx, q: &QName, arity: usize) -> Option<usize> {
-    c.xslt.as_ref().and_then(|s| s.fn_index.get(&(q.clone(), arity)).copied())
+    c.xslt
+        .as_ref()
+        .and_then(|s| s.fn_index.get(&(q.clone(), arity)).copied())
 }
 
 pub fn eval_xslt_expr(_c: &mut Ctx, _i: usize) -> XResult<Seq> {
@@ -457,14 +580,30 @@ pub fn decimal_format(c: &Ctx, name: Option<&str>) -> XResult<DecimalFormat> {
         Some(n) => {
             let n = n.trim();
             if let Some(rest) = n.strip_prefix("Q{") {
-                let e = rest.find('}').ok_or_else(|| XError::new("FODF1280", "Invalid EQName"))?;
+                let e = rest
+                    .find('}')
+                    .ok_or_else(|| XError::new("FODF1280", "Invalid EQName"))?;
                 format!("Q{{{}}}{}", &rest[..e], &rest[e + 1..])
             } else if let Some(i) = n.find(':') {
-                let ns = c.env.namespaces.borrow().get(&n[..i]).cloned().ok_or_else(|| XError::new("FODF1280", format!("Undeclared prefix in decimal format name '{}'", n)))?;
+                let ns = c
+                    .env
+                    .namespaces
+                    .borrow()
+                    .get(&n[..i])
+                    .cloned()
+                    .ok_or_else(|| {
+                        XError::new(
+                            "FODF1280",
+                            format!("Undeclared prefix in decimal format name '{}'", n),
+                        )
+                    })?;
                 format!("Q{{{}}}{}", ns, &n[i + 1..])
             } else {
                 if !crate::xml::parser::is_ncname(n) {
-                    return Err(XError::new("FODF1280", format!("Invalid decimal format name '{}'", n)));
+                    return Err(XError::new(
+                        "FODF1280",
+                        format!("Invalid decimal format name '{}'", n),
+                    ));
                 }
                 format!("Q{{}}{}", n)
             }
@@ -476,7 +615,10 @@ pub fn decimal_format(c: &Ctx, name: Option<&str>) -> XResult<DecimalFormat> {
     if key.is_empty() {
         return Ok(DecimalFormat::default());
     }
-    Err(XError::new("FODF1280", format!("Unknown decimal format '{}'", name.unwrap_or(""))))
+    Err(XError::new(
+        "FODF1280",
+        format!("Unknown decimal format '{}'", name.unwrap_or("")),
+    ))
 }
 
 pub fn fn_transform(_c: &mut Ctx, _o: &Item) -> XResult<Seq> {
@@ -500,9 +642,24 @@ fn mode_name_of(c: &Ctx, m: &ModeRef) -> Option<QName> {
     }
 }
 
-fn find_rule(c: &mut Ctx, md: &ModeDef, item: &Item, after: Option<usize>, max_prec: Option<i32>) -> XResult<Option<usize>> {
+fn find_rule(
+    c: &mut Ctx,
+    md: &ModeDef,
+    item: &Item,
+    after: Option<usize>,
+    max_prec: Option<i32>,
+) -> XResult<Option<usize>> {
     let (kind, name): (Option<u8>, Option<Rc<str>>) = match item {
-        Item::Node(n) => (Some(n.kind() as u8), n.name_ref().map(|q| q.local.clone()).or_else(|| if n.kind() == NodeKind::PI || n.kind() == NodeKind::Namespace { Some(n.local_name()) } else { None })),
+        Item::Node(n) => (
+            Some(n.kind() as u8),
+            n.name_ref().map(|q| q.local.clone()).or_else(|| {
+                if n.kind() == NodeKind::PI || n.kind() == NodeKind::Namespace {
+                    Some(n.local_name())
+                } else {
+                    None
+                }
+            }),
+        ),
         _ => (None, None),
     };
     let empty: Vec<usize> = vec![];
@@ -565,9 +722,18 @@ fn find_rule(c: &mut Ctx, md: &ModeDef, item: &Item, after: Option<usize>, max_p
 
 type Params = Vec<(QName, Rc<Seq>, bool)>;
 
-pub fn apply_templates_to(c: &mut Ctx, items: Seq, mode: &Option<QName>, params: &Params, _tunnel: &Rc<HashMap<QName, Rc<Seq>>>) -> XResult<()> {
+pub fn apply_templates_to(
+    c: &mut Ctx,
+    items: Seq,
+    mode: &Option<QName>,
+    params: &Params,
+    _tunnel: &Rc<HashMap<QName, Rc<Seq>>>,
+) -> XResult<()> {
     let ss = ss_of(c)?;
-    let empty_mode = ModeDef { on_no_match: "text-only-copy".into(), ..Default::default() };
+    let empty_mode = ModeDef {
+        on_no_match: "text-only-copy".into(),
+        ..Default::default()
+    };
     let md = ss.modes.get(mode).unwrap_or(&empty_mode);
     let n = items.len();
     for (i, item) in items.into_iter().enumerate() {
@@ -589,7 +755,13 @@ pub fn apply_templates_to(c: &mut Ctx, items: Seq, mode: &Option<QName>, params:
     Ok(())
 }
 
-fn builtin_rule(c: &mut Ctx, md: &ModeDef, item: &Item, mode: &Option<QName>, params: &Params) -> XResult<()> {
+fn builtin_rule(
+    c: &mut Ctx,
+    md: &ModeDef,
+    item: &Item,
+    mode: &Option<QName>,
+    params: &Params,
+) -> XResult<()> {
     let behaviour = md.on_no_match.as_str();
     let n = match item {
         Item::Node(n) => n.clone(),
@@ -618,14 +790,21 @@ fn builtin_rule(c: &mut Ctx, md: &ModeDef, item: &Item, mode: &Option<QName>, pa
                     apply_templates_to(c, kids, mode, &tunnel_only, &Rc::new(HashMap::new()))
                 } else {
                     c.xs.out.push_document();
-                    let r = apply_templates_to(c, kids, mode, &tunnel_only, &Rc::new(HashMap::new()));
+                    let r =
+                        apply_templates_to(c, kids, mode, &tunnel_only, &Rc::new(HashMap::new()));
                     let d = c.xs.out.pop_document();
                     r?;
                     c.xs.out.item(Item::Node(d.root()))
                 }
             }
             NodeKind::Element => {
-                c.xs.out.start_element(n.name().unwrap(), n.in_scope_namespaces().into_iter().filter(|(p, _)| &**p != "xml").collect())?;
+                c.xs.out.start_element(
+                    n.name().unwrap(),
+                    n.in_scope_namespaces()
+                        .into_iter()
+                        .filter(|(p, _)| &**p != "xml")
+                        .collect(),
+                )?;
                 let mut kids: Seq = n.attributes().map(Item::Node).collect();
                 kids.extend(n.children().map(Item::Node));
                 apply_templates_to(c, kids, mode, &tunnel_only, &Rc::new(HashMap::new()))?;
@@ -643,12 +822,25 @@ fn builtin_rule(c: &mut Ctx, md: &ModeDef, item: &Item, mode: &Option<QName>, pa
             _ => Ok(()),
         },
         "deep-skip" => Ok(()),
-        "fail" => Err(XError::new("XTDE0555", format!("No matching template rule for {:?} in mode {:?}", n.kind(), mode))),
+        "fail" => Err(XError::new(
+            "XTDE0555",
+            format!(
+                "No matching template rule for {:?} in mode {:?}",
+                n.kind(),
+                mode
+            ),
+        )),
         _ => Ok(()),
     }
 }
 
-fn invoke_rule(c: &mut Ctx, t: usize, rule: usize, mode: Option<QName>, params: Params) -> XResult<()> {
+fn invoke_rule(
+    c: &mut Ctx,
+    t: usize,
+    rule: usize,
+    mode: Option<QName>,
+    params: Params,
+) -> XResult<()> {
     let saved_rule = c.xs.current_rule.replace(rule);
     let saved_mode = std::mem::replace(&mut c.xs.current_mode, mode);
     let r = invoke_template(c, t, params, None);
@@ -664,7 +856,10 @@ pub fn invoke_template(c: &mut Ctx, t: usize, params: Params, _x: Option<()>) ->
     c.depth += 1;
     if c.depth > 5000 {
         c.depth -= 1;
-        return Err(XError::new("XTDE0000", "Too many nested template calls (infinite recursion?)"));
+        return Err(XError::new(
+            "XTDE0000",
+            "Too many nested template calls (infinite recursion?)",
+        ));
     }
     if tpl.context_item_absent {
         // focus becomes absent
@@ -673,7 +868,10 @@ pub fn invoke_template(c: &mut Ctx, t: usize, params: Params, _x: Option<()>) ->
             Some(f) => {
                 if !ct.matches(&[f.item.clone()]) {
                     c.depth -= 1;
-                    return Err(XError::new("XTTE3090", "Context item does not match the required type of the template"));
+                    return Err(XError::new(
+                        "XTTE3090",
+                        "Context item does not match the required type of the template",
+                    ));
                 }
             }
             None => {
@@ -708,21 +906,34 @@ pub fn invoke_template(c: &mut Ctx, t: usize, params: Params, _x: Option<()>) ->
     let saved_tmpl = c.xs.current_template.replace(t);
     let saved_group = c.xs.current_group.take();
     let saved_key = c.xs.current_key.take();
-    let saved_focus = if tpl.context_item_absent { Some(c.focus.take()) } else { None };
+    let saved_focus = if tpl.context_item_absent {
+        Some(c.focus.take())
+    } else {
+        None
+    };
     let r = (|| -> XResult<()> {
         for p in &tpl.params {
-            let supplied = if p.tunnel { tunnel.get(&p.name).cloned() } else { direct.get(&p.name).cloned() };
+            let supplied = if p.tunnel {
+                tunnel.get(&p.name).cloned()
+            } else {
+                direct.get(&p.name).cloned()
+            };
             let v: Seq = match supplied {
                 Some(v) => (*v).clone(),
                 None => {
                     if p.required {
-                        return Err(XError::new("XTDE0700", format!("Required parameter ${} not supplied", p.name.lexical())));
+                        return Err(XError::new(
+                            "XTDE0700",
+                            format!("Required parameter ${} not supplied", p.name.lexical()),
+                        ));
                     }
                     eval_var_value(c, &p.value, false)?
                 }
             };
             let v = match &p.as_type {
-                Some(ty) => c.coerce(v, ty, || format!("parameter ${}", p.name.lexical())).map_err(|e| XError::new("XTTE0590", e.msg))?,
+                Some(ty) => c
+                    .coerce(v, ty, || format!("parameter ${}", p.name.lexical()))
+                    .map_err(|e| XError::new("XTTE0590", e.msg))?,
                 None => v,
             };
             c.frame[p.slot] = Rc::new(v);
@@ -732,7 +943,9 @@ pub fn invoke_template(c: &mut Ctx, t: usize, params: Params, _x: Option<()>) ->
             let r = exec_body(c, &tpl.body);
             let v = c.xs.out.pop_seq();
             r?;
-            let v = c.coerce(v, ty, || "template result".to_string()).map_err(|e| XError::new("XTTE0505", e.msg))?;
+            let v = c
+                .coerce(v, ty, || "template result".to_string())
+                .map_err(|e| XError::new("XTTE0505", e.msg))?;
             c.xs.out.items(v)?;
             Ok(())
         } else {
@@ -765,7 +978,13 @@ pub fn eval_var_value(c: &mut Ctx, v: &VarValue, _global: bool) -> XResult<Seq> 
         VarValue::Select(e, t) => {
             let r = c.eval(e)?;
             match t {
-                Some(t) => c.coerce(r, t, || "variable".to_string()).map_err(|e| if e.is("XPTY0004") { XError::new("XTTE0570", e.msg) } else { e }),
+                Some(t) => c.coerce(r, t, || "variable".to_string()).map_err(|e| {
+                    if e.is("XPTY0004") {
+                        XError::new("XTTE0570", e.msg)
+                    } else {
+                        e
+                    }
+                }),
                 None => Ok(r),
             }
         }
@@ -791,7 +1010,13 @@ pub fn eval_var_value(c: &mut Ctx, v: &VarValue, _global: bool) -> XResult<Seq> 
             if t.is_any() {
                 Ok(v)
             } else {
-                c.coerce(v, t, || "variable".to_string()).map_err(|e| if e.is("XPTY0004") { XError::new("XTTE0570", e.msg) } else { e })
+                c.coerce(v, t, || "variable".to_string()).map_err(|e| {
+                    if e.is("XPTY0004") {
+                        XError::new("XTTE0570", e.msg)
+                    } else {
+                        e
+                    }
+                })
             }
         }
         VarValue::Empty(t) => match t {
@@ -799,7 +1024,8 @@ pub fn eval_var_value(c: &mut Ctx, v: &VarValue, _global: bool) -> XResult<Seq> 
                 if t.occ.allows_empty() {
                     Ok(vec![])
                 } else {
-                    c.coerce(vec![], t, || "variable".to_string()).map_err(|e| XError::new("XTTE0570", e.msg))
+                    c.coerce(vec![], t, || "variable".to_string())
+                        .map_err(|e| XError::new("XTTE0570", e.msg))
                 }
             }
             None => Ok(vec![Item::str("")]),
@@ -839,7 +1065,12 @@ fn opt_avt(c: &mut Ctx, a: &Option<Avt>) -> XResult<Option<String>> {
 
 fn is_vacuous(i: &Item) -> bool {
     match i {
-        Item::Atomic(a) => matches!(a, Atomic::String(..) | Atomic::Untyped(_) | Atomic::AnyURI(_)) && a.to_str().is_empty(),
+        Item::Atomic(a) => {
+            matches!(
+                a,
+                Atomic::String(..) | Atomic::Untyped(_) | Atomic::AnyURI(_)
+            ) && a.to_str().is_empty()
+        }
         Item::Node(n) => match n.kind() {
             NodeKind::Text => n.value().is_empty(),
             NodeKind::Document => n.first_child().is_none(),
@@ -852,7 +1083,9 @@ fn is_vacuous(i: &Item) -> bool {
 }
 
 pub fn exec_body(c: &mut Ctx, body: &[Instr]) -> XResult<()> {
-    let has_cond = body.iter().any(|i| matches!(i, Instr::OnEmpty { .. } | Instr::OnNonEmpty { .. }));
+    let has_cond = body
+        .iter()
+        .any(|i| matches!(i, Instr::OnEmpty { .. } | Instr::OnNonEmpty { .. }));
     if has_cond {
         return exec_body_conditional(c, body);
     }
@@ -907,7 +1140,11 @@ fn exec_body_conditional(c: &mut Ctx, body: &[Instr]) -> XResult<()> {
 
 fn string_join_items(v: &[Item], sep: &str) -> XResult<String> {
     let at = atomize(v)?;
-    Ok(at.iter().map(|a| a.to_str().to_string()).collect::<Vec<_>>().join(sep))
+    Ok(at
+        .iter()
+        .map(|a| a.to_str().to_string())
+        .collect::<Vec<_>>()
+        .join(sep))
 }
 
 /// Evaluate a sequence constructor to a string (text nodes concatenated, atomics separated)
@@ -940,10 +1177,20 @@ fn body_string(c: &mut Ctx, body: &[Instr], sep: Option<&str>) -> XResult<String
     Ok(s)
 }
 
-fn resolve_lexical_qname(c: &mut Ctx, lex: &str, ns: Option<String>, ns_ctx: &[(String, String)], default_ns: Option<&str>, code: &str, is_attr: bool) -> XResult<QName> {
+fn resolve_lexical_qname(
+    c: &mut Ctx,
+    lex: &str,
+    ns: Option<String>,
+    ns_ctx: &[(String, String)],
+    default_ns: Option<&str>,
+    code: &str,
+    is_attr: bool,
+) -> XResult<QName> {
     let lex = lex.trim();
     if let Some(rest) = lex.strip_prefix("Q{") {
-        let e = rest.find('}').ok_or_else(|| XError::new(code, format!("Invalid name '{}'", lex)))?;
+        let e = rest
+            .find('}')
+            .ok_or_else(|| XError::new(code, format!("Invalid name '{}'", lex)))?;
         let local = &rest[e + 1..];
         if !crate::xml::parser::is_ncname(local) {
             return Err(XError::new(code, format!("Invalid name '{}'", lex)));
@@ -962,7 +1209,10 @@ fn resolve_lexical_qname(c: &mut Ctx, lex: &str, ns: Option<String>, ns_ctx: &[(
     match ns {
         Some(u) => {
             if !u.is_empty() && !crate::uri::is_valid_uri_ref(&u) {
-                return Err(XError::new(if is_attr { "XTDE0865" } else { "XTDE0835" }, format!("Invalid namespace URI '{}'", u)));
+                return Err(XError::new(
+                    if is_attr { "XTDE0865" } else { "XTDE0835" },
+                    format!("Invalid namespace URI '{}'", u),
+                ));
             }
             if u.is_empty() {
                 return Ok(QName::new(None, None, l));
@@ -982,10 +1232,16 @@ fn resolve_lexical_qname(c: &mut Ctx, lex: &str, ns: Option<String>, ns_ctx: &[(
             if p == "xml" {
                 return Ok(QName::new(Some("xml"), Some(XML_NS), l));
             }
-            let u = ns_ctx.iter().find(|(pp, _)| pp == p).map(|(_, u)| u.clone());
+            let u = ns_ctx
+                .iter()
+                .find(|(pp, _)| pp == p)
+                .map(|(_, u)| u.clone());
             match u {
                 Some(u) => Ok(QName::new(Some(p), Some(&u), l)),
-                None => Err(XError::new(if is_attr { "XTDE0860" } else { "XTDE0830" }, format!("Undeclared namespace prefix '{}'", p))),
+                None => Err(XError::new(
+                    if is_attr { "XTDE0860" } else { "XTDE0830" },
+                    format!("Undeclared namespace prefix '{}'", p),
+                )),
             }
         }
     }
@@ -995,9 +1251,14 @@ fn apply_attr_sets(c: &mut Ctx, sets: &[QName], seen: &mut Vec<QName>) -> XResul
     let ss = ss_of(c)?;
     for s in sets {
         if seen.contains(s) {
-            return Err(XError::new("XTSE0720", format!("Circular attribute set {}", s.lexical())));
+            return Err(XError::new(
+                "XTSE0720",
+                format!("Circular attribute set {}", s.lexical()),
+            ));
         }
-        let set = ss.attribute_sets.get(s).ok_or_else(|| XError::new("XTSE0710", format!("Unknown attribute set {}", s.lexical())))?;
+        let set = ss.attribute_sets.get(s).ok_or_else(|| {
+            XError::new("XTSE0710", format!("Unknown attribute set {}", s.lexical()))
+        })?;
         seen.push(s.clone());
         let saved_frame = std::mem::replace(&mut c.frame, vec![empty_rc(); set.frame_size.max(1)]);
         let mut r = Ok(());
@@ -1040,7 +1301,11 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                     let v = c.eval(e)?;
                     string_join_items(&v, sepv.as_deref().unwrap_or(" "))?
                 }
-                None => body_string(c, body.as_deref().unwrap_or(&[]), Some(sepv.as_deref().unwrap_or("")))?,
+                None => body_string(
+                    c,
+                    body.as_deref().unwrap_or(&[]),
+                    Some(sepv.as_deref().unwrap_or("")),
+                )?,
             };
             c.xs.out.text(&s)
         }
@@ -1049,7 +1314,13 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             c.xs.out.items(v)
         }
         Instr::SequenceBody(b) => exec_body(c, b),
-        Instr::Lre { name, ns, attrs, attr_sets, body } => {
+        Instr::Lre {
+            name,
+            ns,
+            attrs,
+            attr_sets,
+            body,
+        } => {
             c.xs.out.start_element(name.clone(), ns.clone())?;
             if !attr_sets.is_empty() {
                 apply_attr_sets(c, attr_sets, &mut vec![])?;
@@ -1064,10 +1335,26 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             exec_body(c, body)?;
             c.xs.out.end_element()
         }
-        Instr::Element { name, ns, attr_sets, body, ns_ctx, default_ns, inherit: _ } => {
+        Instr::Element {
+            name,
+            ns,
+            attr_sets,
+            body,
+            ns_ctx,
+            default_ns,
+            inherit: _,
+        } => {
             let n = avt(c, name)?;
             let nsv = opt_avt(c, ns)?;
-            let q = resolve_lexical_qname(c, &n, nsv, ns_ctx, default_ns.as_deref(), "XTDE0820", false)?;
+            let q = resolve_lexical_qname(
+                c,
+                &n,
+                nsv,
+                ns_ctx,
+                default_ns.as_deref(),
+                "XTDE0820",
+                false,
+            )?;
             c.xs.out.start_element(q, vec![])?;
             if !attr_sets.is_empty() {
                 apply_attr_sets(c, attr_sets, &mut vec![])?;
@@ -1075,19 +1362,36 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             exec_body(c, body)?;
             c.xs.out.end_element()
         }
-        Instr::Attribute { name, ns, select, body, sep, ns_ctx } => {
+        Instr::Attribute {
+            name,
+            ns,
+            select,
+            body,
+            sep,
+            ns_ctx,
+        } => {
             let n = avt(c, name)?;
             let nsv = opt_avt(c, ns)?;
             let nt = n.trim();
-            if nt == "xmlns" && nsv.is_none() || nt.starts_with("xmlns:") && nsv.is_none() && false {
-                return Err(XError::new("XTDE0855", "Attribute name 'xmlns' is not allowed"));
+            if nt == "xmlns" && nsv.is_none() || nt.starts_with("xmlns:") && nsv.is_none() && false
+            {
+                return Err(XError::new(
+                    "XTDE0855",
+                    "Attribute name 'xmlns' is not allowed",
+                ));
             }
             let mut q = resolve_lexical_qname(c, &n, nsv.clone(), ns_ctx, None, "XTDE0850", true)?;
             if &*q.local == "xmlns" && q.ns.is_none() {
-                return Err(XError::new("XTDE0855", "Attribute name 'xmlns' is not allowed"));
+                return Err(XError::new(
+                    "XTDE0855",
+                    "Attribute name 'xmlns' is not allowed",
+                ));
             }
             if q.ns_str() == crate::xml::tree::XMLNS_NS {
-                return Err(XError::new("XTDE0865", "Attributes cannot be in the xmlns namespace"));
+                return Err(XError::new(
+                    "XTDE0865",
+                    "Attributes cannot be in the xmlns namespace",
+                ));
             }
             if q.prefix_str() == "xmlns" {
                 q = q.with_prefix(None);
@@ -1101,10 +1405,17 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                     let v = c.eval(e)?;
                     string_join_items(&v, sepv.as_deref().unwrap_or(" "))?
                 }
-                None => body_string(c, body.as_deref().unwrap_or(&[]), Some(sepv.as_deref().unwrap_or("")))?,
+                None => body_string(
+                    c,
+                    body.as_deref().unwrap_or(&[]),
+                    Some(sepv.as_deref().unwrap_or("")),
+                )?,
             };
             if c.xs.out.in_tree() && !c.xs.out.is_start_open() && !c.xs.out.parent_is_document() {
-                return Err(XError::new("XTDE0410", "Attribute created after children of the containing element"));
+                return Err(XError::new(
+                    "XTDE0410",
+                    "Attribute created after children of the containing element",
+                ));
             }
             c.xs.out.attribute(q, Rc::from(v.as_str()))
         }
@@ -1128,7 +1439,10 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             let n = avt(c, name)?;
             let n = n.trim();
             if !crate::xml::parser::is_ncname(n) || n.eq_ignore_ascii_case("xml") {
-                return Err(XError::new("XTDE0890", format!("Invalid processing-instruction name '{}'", n)));
+                return Err(XError::new(
+                    "XTDE0890",
+                    format!("Invalid processing-instruction name '{}'", n),
+                ));
             }
             let mut s = match select {
                 Some(e) => {
@@ -1154,7 +1468,10 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 None => body_string(c, body.as_deref().unwrap_or(&[]), Some(""))?,
             };
             if !n.is_empty() && !crate::xml::parser::is_ncname(&n) {
-                return Err(XError::new("XTDE0920", format!("Invalid namespace prefix '{}'", n)));
+                return Err(XError::new(
+                    "XTDE0920",
+                    format!("Invalid namespace prefix '{}'", n),
+                ));
             }
             if n == "xmlns" || v == crate::xml::tree::XMLNS_NS || (n == "xml") != (v == XML_NS) {
                 return Err(XError::new("XTDE0925", "Invalid namespace node"));
@@ -1162,7 +1479,8 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             if v.is_empty() {
                 return Err(XError::new("XTDE0930", "Namespace URI must not be empty"));
             }
-            c.xs.out.namespace(Rc::from(n.as_str()), Rc::from(v.as_str()))
+            c.xs.out
+                .namespace(Rc::from(n.as_str()), Rc::from(v.as_str()))
         }
         Instr::Document { body } => {
             c.xs.out.push_document();
@@ -1171,19 +1489,30 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             r?;
             c.xs.out.item(Item::Node(d.root()))
         }
-        Instr::Copy { select, body, copy_ns, attr_sets } => {
+        Instr::Copy {
+            select,
+            body,
+            copy_ns,
+            attr_sets,
+        } => {
             let item = match select {
                 Some(e) => {
                     let v = c.eval(e)?;
                     if v.len() > 1 {
-                        return Err(XError::new("XTTE3180", "xsl:copy select must yield at most one item"));
+                        return Err(XError::new(
+                            "XTTE3180",
+                            "xsl:copy select must yield at most one item",
+                        ));
                     }
                     match v.into_iter().next() {
                         Some(i) => i,
                         None => return Ok(()),
                     }
                 }
-                None => c.context_item().map_err(|_| XError::new("XTTE0945", "xsl:copy with no context item"))?.clone(),
+                None => c
+                    .context_item()
+                    .map_err(|_| XError::new("XTTE0945", "xsl:copy with no context item"))?
+                    .clone(),
             };
             let saved = if select.is_some() {
                 let s = (c.focus.clone(), c.xs.current_item.clone());
@@ -1196,7 +1525,14 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 match &item {
                     Item::Node(n) => match n.kind() {
                         NodeKind::Element => {
-                            let ns: Vec<(Rc<str>, Rc<str>)> = if *copy_ns { n.in_scope_namespaces().into_iter().filter(|(p, _)| &**p != "xml").collect() } else { vec![] };
+                            let ns: Vec<(Rc<str>, Rc<str>)> = if *copy_ns {
+                                n.in_scope_namespaces()
+                                    .into_iter()
+                                    .filter(|(p, _)| &**p != "xml")
+                                    .collect()
+                            } else {
+                                vec![]
+                            };
                             c.xs.out.start_element(n.name().unwrap(), ns)?;
                             if !attr_sets.is_empty() {
                                 apply_attr_sets(c, attr_sets, &mut vec![])?;
@@ -1239,19 +1575,38 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             }
             Ok(())
         }
-        Instr::ApplyTemplates { select, mode, sorts, params } => {
+        Instr::ApplyTemplates {
+            select,
+            mode,
+            sorts,
+            params,
+        } => {
             let items = match select {
                 Some(e) => c.eval(e)?,
                 None => {
                     let n = match c.context_item() {
                         Ok(Item::Node(n)) => n.clone(),
-                        Ok(_) => return Err(XError::new("XTTE0510", "apply-templates with no select requires a node context item")),
-                        Err(_) => return Err(XError::new("XTDE0510", "apply-templates with no select requires a context item")),
+                        Ok(_) => {
+                            return Err(XError::new(
+                                "XTTE0510",
+                                "apply-templates with no select requires a node context item",
+                            ))
+                        }
+                        Err(_) => {
+                            return Err(XError::new(
+                                "XTDE0510",
+                                "apply-templates with no select requires a context item",
+                            ))
+                        }
                     };
                     n.children().map(Item::Node).collect()
                 }
             };
-            let items = if sorts.is_empty() { items } else { sort_items(c, items, sorts)? };
+            let items = if sorts.is_empty() {
+                items
+            } else {
+                sort_items(c, items, sorts)?
+            };
             let ps = eval_params(c, params)?;
             let m = mode_name_of(c, mode);
             let saved_group = c.xs.current_group.clone();
@@ -1263,12 +1618,23 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             let ss = ss_of(c)?;
             let (rule, t) = match (c.xs.current_rule, c.xs.current_template) {
                 (Some(r), Some(t)) => (r, t),
-                _ => return Err(XError::new("XTDE0560", "No current template rule for apply-imports/next-match")),
+                _ => {
+                    return Err(XError::new(
+                        "XTDE0560",
+                        "No current template rule for apply-imports/next-match",
+                    ))
+                }
             };
-            let item = c.context_item().map_err(|_| XError::new("XTDE0560", "No context item"))?.clone();
+            let item = c
+                .context_item()
+                .map_err(|_| XError::new("XTDE0560", "No context item"))?
+                .clone();
             let ps = eval_params(c, params)?;
             let mode = c.xs.current_mode.clone();
-            let empty_mode = ModeDef { on_no_match: "text-only-copy".into(), ..Default::default() };
+            let empty_mode = ModeDef {
+                on_no_match: "text-only-copy".into(),
+                ..Default::default()
+            };
             let md = ss.modes.get(&mode).unwrap_or(&empty_mode);
             let next = if matches!(ins, Instr::NextMatch { .. }) {
                 find_rule(c, md, &item, Some(rule), None)?
@@ -1299,23 +1665,52 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
         }
         Instr::CallTemplate { name, params } => {
             let ss = ss_of(c)?;
-            let t = *ss.named.get(name).ok_or_else(|| XError::new("XTSE0650", format!("No template named {}", name.lexical())))?;
+            let t = *ss.named.get(name).ok_or_else(|| {
+                XError::new("XTSE0650", format!("No template named {}", name.lexical()))
+            })?;
             let ps = eval_params(c, params)?;
             for (q, _, tunnel) in &ps {
-                if !tunnel && !ss.templates[t].params.iter().any(|p| &p.name == q && !p.tunnel) {
-                    return Err(XError::new("XTSE0680", format!("Template {} has no parameter {}", name.lexical(), q.lexical())));
+                if !tunnel
+                    && !ss.templates[t]
+                        .params
+                        .iter()
+                        .any(|p| &p.name == q && !p.tunnel)
+                {
+                    return Err(XError::new(
+                        "XTSE0680",
+                        format!(
+                            "Template {} has no parameter {}",
+                            name.lexical(),
+                            q.lexical()
+                        ),
+                    ));
                 }
             }
             for p in &ss.templates[t].params {
                 if p.required && !p.tunnel && !ps.iter().any(|(q, _, tun)| q == &p.name && !tun) {
-                    return Err(XError::new("XTSE0690", format!("Required parameter {} not supplied to template {}", p.name.lexical(), name.lexical())));
+                    return Err(XError::new(
+                        "XTSE0690",
+                        format!(
+                            "Required parameter {} not supplied to template {}",
+                            p.name.lexical(),
+                            name.lexical()
+                        ),
+                    ));
                 }
             }
             invoke_template(c, t, ps, None)
         }
-        Instr::ForEach { select, sorts, body } => {
+        Instr::ForEach {
+            select,
+            sorts,
+            body,
+        } => {
             let items = c.eval(select)?;
-            let items = if sorts.is_empty() { items } else { sort_items(c, items, sorts)? };
+            let items = if sorts.is_empty() {
+                items
+            } else {
+                sort_items(c, items, sorts)?
+            };
             let n = items.len();
             let saved_focus = c.focus.take();
             let saved_cur = c.xs.current_item.take();
@@ -1331,7 +1726,14 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             c.xs.current_item = saved_cur;
             r
         }
-        Instr::ForEachGroup { select, kind, sorts, body, collation, composite } => for_each_group(c, select, kind, sorts, body, collation, *composite),
+        Instr::ForEachGroup {
+            select,
+            kind,
+            sorts,
+            body,
+            collation,
+            composite,
+        } => for_each_group(c, select, kind, sorts, body, collation, *composite),
         Instr::If { test, body } => {
             if c.ebv(test)? {
                 exec_body(c, body)
@@ -1355,7 +1757,12 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             c.frame[*slot] = Rc::new(v);
             Ok(())
         }
-        Instr::Message { select, body, terminate, code } => {
+        Instr::Message {
+            select,
+            body,
+            terminate,
+            code,
+        } => {
             c.xs.out.push_seq();
             let mut r = Ok(());
             if let Some(s) = select {
@@ -1373,7 +1780,10 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             }
             let v = c.xs.out.pop_seq();
             r?;
-            let p = SerParams { omit_xml_declaration: true, ..Default::default() };
+            let p = SerParams {
+                omit_xml_declaration: true,
+                ..Default::default()
+            };
             let text = crate::xml::serialize::serialize(&v, &p).unwrap_or_default();
             c.env.messages.borrow_mut().push(text.clone());
             let term = match terminate {
@@ -1382,7 +1792,12 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                     match s.trim() {
                         "yes" | "true" | "1" => true,
                         "no" | "false" | "0" => false,
-                        _ => return Err(XError::new("XTDE0030", format!("Invalid terminate value '{}'", s))),
+                        _ => {
+                            return Err(XError::new(
+                                "XTDE0030",
+                                format!("Invalid terminate value '{}'", s),
+                            ))
+                        }
                     }
                 }
                 None => false,
@@ -1405,10 +1820,19 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             let s = super::number::xsl_number(c, spec)?;
             c.xs.out.text(&s)
         }
-        Instr::AnalyzeString { select, regex, flags, matching, non_matching } => {
+        Instr::AnalyzeString {
+            select,
+            regex,
+            flags,
+            matching,
+            non_matching,
+        } => {
             let v = c.eval(select)?;
             if v.len() > 1 {
-                return Err(XError::new("XPTY0004", "xsl:analyze-string select must be a single string"));
+                return Err(XError::new(
+                    "XPTY0004",
+                    "xsl:analyze-string select must be a single string",
+                ));
             }
             let input = match v.first() {
                 Some(i) => string_value(i)?.to_string(),
@@ -1416,7 +1840,13 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             };
             let pat = avt(c, regex)?;
             let fl = opt_avt(c, flags)?.unwrap_or_default();
-            let re = crate::xpath::regex::Regex::new(&pat, &fl).map_err(|e| if e.is("FORX0001") { XError::new("XTDE1145", e.msg) } else { XError::new("XTDE1140", e.msg) })?;
+            let re = crate::xpath::regex::Regex::new(&pat, &fl).map_err(|e| {
+                if e.is("FORX0001") {
+                    XError::new("XTDE1145", e.msg)
+                } else {
+                    XError::new("XTDE1140", e.msg)
+                }
+            })?;
             if re.matches_empty() {
                 return Err(XError::new("XTDE1150", "Regex matches the empty string"));
             }
@@ -1432,10 +1862,12 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                         if s > last {
                             segs.push((false, text[last..s].iter().collect(), None));
                         }
-                        let groups: Vec<Option<String>> = (0..=re.ngroups).map(|g| match (caps[2 * g], caps[2 * g + 1]) {
-                            (Some(a), Some(b)) => Some(text[a..b].iter().collect()),
-                            _ => None,
-                        }).collect();
+                        let groups: Vec<Option<String>> = (0..=re.ngroups)
+                            .map(|g| match (caps[2 * g], caps[2 * g + 1]) {
+                                (Some(a), Some(b)) => Some(text[a..b].iter().collect()),
+                                _ => None,
+                            })
+                            .collect();
                         segs.push((true, text[s..e].iter().collect(), Some(Rc::new(groups))));
                         last = e;
                         pos = if e == s { e + 1 } else { e };
@@ -1473,23 +1905,37 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             c.xs.regex_groups = saved_rx;
             r
         }
-        Instr::ResultDocument { href, format, props, body, ns_ctx } => {
+        Instr::ResultDocument {
+            href,
+            format,
+            props,
+            body,
+            ns_ctx,
+        } => {
             if c.xs.in_function > 0 || c.xs.temp_output > 0 {
-                return Err(XError::new("XTDE1480", "xsl:result-document is not allowed when evaluating a variable or function"));
+                return Err(XError::new(
+                    "XTDE1480",
+                    "xsl:result-document is not allowed when evaluating a variable or function",
+                ));
             }
             let ss = ss_of(c)?;
             let h = opt_avt(c, href)?.unwrap_or_default();
             let mut sp = match opt_avt(c, format)? {
                 Some(f) => {
                     let q = resolve_lexical_qname(c, &f, None, ns_ctx, None, "XTDE1460", true)?;
-                    ss.outputs.get(&Some(q)).cloned().ok_or_else(|| XError::new("XTDE1460", format!("Unknown output format {}", f)))?
+                    ss.outputs.get(&Some(q)).cloned().ok_or_else(|| {
+                        XError::new("XTDE1460", format!("Unknown output format {}", f))
+                    })?
                 }
                 None => ss.outputs.get(&None).cloned().unwrap_or_default(),
             };
             let mut attrs = HashMap::new();
             for (k, v) in props {
                 let s = avt(c, v)?;
-                if k == "cdata-section-elements" || k == "suppress-indentation" || k == "use-character-maps" {
+                if k == "cdata-section-elements"
+                    || k == "suppress-indentation"
+                    || k == "use-character-maps"
+                {
                     let mut toks = vec![];
                     for t in s.split_whitespace() {
                         let q = resolve_lexical_qname(c, t, None, ns_ctx, None, "XTDE0820", false)?;
@@ -1501,19 +1947,24 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 }
             }
             if !attrs.is_empty() {
-                let over = super::compile::build_ser_params(&attrs, &ss.character_maps).map_err(|e| XError::new("XTDE0030", e.msg))?;
+                let over = super::compile::build_ser_params(&attrs, &ss.character_maps)
+                    .map_err(|e| XError::new("XTDE0030", e.msg))?;
                 for k in attrs.keys() {
                     match k.as_str() {
                         "method" => sp.method = over.method.clone(),
                         "indent" => sp.indent = over.indent,
-                        "omit-xml-declaration" => sp.omit_xml_declaration = over.omit_xml_declaration,
+                        "omit-xml-declaration" => {
+                            sp.omit_xml_declaration = over.omit_xml_declaration
+                        }
                         "standalone" => sp.standalone = over.standalone.clone(),
                         "doctype-public" => sp.doctype_public = over.doctype_public.clone(),
                         "doctype-system" => sp.doctype_system = over.doctype_system.clone(),
                         "encoding" => sp.encoding = over.encoding.clone(),
                         "item-separator" => sp.item_separator = over.item_separator.clone(),
                         "html-version" => sp.html_version = over.html_version,
-                        "cdata-section-elements" => sp.cdata_section_elements = over.cdata_section_elements.clone(),
+                        "cdata-section-elements" => {
+                            sp.cdata_section_elements = over.cdata_section_elements.clone()
+                        }
                         "use-character-maps" => sp.character_map = over.character_map.clone(),
                         "media-type" => sp.media_type = over.media_type.clone(),
                         _ => {}
@@ -1525,9 +1976,15 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 None => h.clone(),
             };
             if c.xs.result_docs.iter().any(|(u, _, _)| *u == abs) {
-                return Err(XError::new("XTDE1490", format!("Result document {} written twice", abs)));
+                return Err(XError::new(
+                    "XTDE1490",
+                    format!("Result document {} written twice", abs),
+                ));
             }
-            let build = !matches!(sp.method, crate::xml::serialize::Method::Json | crate::xml::serialize::Method::Adaptive);
+            let build = !matches!(
+                sp.method,
+                crate::xml::serialize::Method::Json | crate::xml::serialize::Method::Adaptive
+            );
             let saved_frames = std::mem::take(&mut c.xs.out.frames);
             if build {
                 c.xs.out.push_document();
@@ -1535,7 +1992,11 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 c.xs.out.push_seq();
             }
             let r = exec_body(c, body);
-            let v = if build { vec![Item::Node(c.xs.out.pop_document().root())] } else { c.xs.out.pop_seq() };
+            let v = if build {
+                vec![Item::Node(c.xs.out.pop_document().root())]
+            } else {
+                c.xs.out.pop_seq()
+            };
             c.xs.out.frames = saved_frames;
             r?;
             if h.is_empty() {
@@ -1551,7 +2012,11 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             c.xs.result_docs.push((abs, v, sp));
             Ok(())
         }
-        Instr::Try { body, catches, rollback: _ } => {
+        Instr::Try {
+            body,
+            catches,
+            rollback: _,
+        } => {
             let depth = c.xs.out.frames.len();
             c.xs.out.push_seq();
             let saved_focus = c.focus.clone();
@@ -1569,7 +2034,15 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                     for cc in catches {
                         if cc.errors.iter().any(|t| t.matches(Some(&e.code))) {
                             let code_v = vec![Item::Atomic(Atomic::QName(e.code.clone()))];
-                            let vals: [Seq; 7] = [code_v, vec![Item::string(e.msg.clone())], e.value.clone().unwrap_or_default(), vec![], vec![], vec![], vec![]];
+                            let vals: [Seq; 7] = [
+                                code_v,
+                                vec![Item::string(e.msg.clone())],
+                                e.value.clone().unwrap_or_default(),
+                                vec![],
+                                vec![],
+                                vec![],
+                                vec![],
+                            ];
                             for (k, v) in vals.into_iter().enumerate() {
                                 c.frame[cc.slots[k]] = Rc::new(v);
                             }
@@ -1580,7 +2053,12 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 }
             }
         }
-        Instr::Iterate { select, params, body, on_completion } => {
+        Instr::Iterate {
+            select,
+            params,
+            body,
+            on_completion,
+        } => {
             let items = c.eval(select)?;
             for (slot, v) in params {
                 let val = eval_var_value(c, v, false)?;
@@ -1668,7 +2146,10 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                     Item::Map(x) => {
                         for (k, val) in &x.entries {
                             if m.contains(k) {
-                                return Err(XError::new("XTDE3365", format!("Duplicate key '{}' in xsl:map", k.to_str())));
+                                return Err(XError::new(
+                                    "XTDE3365",
+                                    format!("Duplicate key '{}' in xsl:map", k.to_str()),
+                                ));
                             }
                             m.insert(k.clone(), val.clone());
                         }
@@ -1682,17 +2163,33 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             let k = c.eval(key)?;
             let ka = atomize(&k)?;
             if ka.len() != 1 {
-                return Err(XError::new("XPTY0004", "xsl:map-entry key must be a single atomic value"));
+                return Err(XError::new(
+                    "XPTY0004",
+                    "xsl:map-entry key must be a single atomic value",
+                ));
             }
             let v = eval_var_value(c, value, false)?;
             let mut m = XMap::new();
             m.insert(ka.into_iter().next().unwrap(), v);
             c.xs.out.item(Item::Map(Rc::new(m)))
         }
-        Instr::Evaluate { xpath, context_item, with_params, params_map, ns_ctx, default_ns, base_uri, as_type, ns_context_expr } => {
+        Instr::Evaluate {
+            xpath,
+            context_item,
+            with_params,
+            params_map,
+            ns_ctx,
+            default_ns,
+            base_uri,
+            as_type,
+            ns_context_expr,
+        } => {
             let src = c.eval(xpath)?;
             if src.len() != 1 {
-                return Err(XError::new("XTDE3160", "xsl:evaluate xpath must be a single string"));
+                return Err(XError::new(
+                    "XTDE3160",
+                    "xsl:evaluate xpath must be a single string",
+                ));
             }
             let src = string_value(&src[0])?.to_string();
             let ss = ss_of(c)?;
@@ -1712,7 +2209,12 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                                 }
                             }
                         }
-                        _ => return Err(XError::new("XTTE3170", "namespace-context must be a single node")),
+                        _ => {
+                            return Err(XError::new(
+                                "XTTE3170",
+                                "namespace-context must be a single node",
+                            ))
+                        }
                     }
                 }
                 None => {
@@ -1738,7 +2240,10 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                             globals.insert(q.clone(), vals.len());
                             vals.push(GlobalSlot::Done(Rc::new(val.clone())));
                         } else {
-                            return Err(XError::new("XTTE3165", "with-params map keys must be QNames"));
+                            return Err(XError::new(
+                                "XTTE3165",
+                                "with-params map keys must be QNames",
+                            ));
                         }
                     }
                 } else if !v.is_empty() {
@@ -1751,12 +2256,16 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 vals.push(GlobalSlot::Done(Rc::new(v)));
             }
             sc.globals = Rc::new(globals);
-            let x = crate::xpath::XPath::compile(&src, &sc).map_err(|e| XError::new("XTDE3160", format!("xsl:evaluate: {}", e)))?;
+            let x = crate::xpath::XPath::compile(&src, &sc)
+                .map_err(|e| XError::new("XTDE3160", format!("xsl:evaluate: {}", e)))?;
             let ci = match context_item {
                 Some(e) => {
                     let v = c.eval(e)?;
                     if v.len() > 1 {
-                        return Err(XError::new("XTTE3210", "context-item must be a single item"));
+                        return Err(XError::new(
+                            "XTTE3210",
+                            "context-item must be a single item",
+                        ));
                     }
                     v.into_iter().next()
                 }
@@ -1778,7 +2287,12 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             };
             c.xs.out.items(v)
         }
-        Instr::Assert { test, select, body, code } => {
+        Instr::Assert {
+            test,
+            select,
+            body,
+            code,
+        } => {
             if c.ebv(test)? {
                 return Ok(());
             }
@@ -1803,7 +2317,11 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
             e.value = Some(v);
             Err(e)
         }
-        Instr::PerformSort { select, sorts, body } => {
+        Instr::PerformSort {
+            select,
+            sorts,
+            body,
+        } => {
             let items = match select {
                 Some(s) => c.eval(s)?,
                 None => {
@@ -1819,7 +2337,8 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
         }
         Instr::SourceDocument { href, body } => {
             let h = avt(c, href)?;
-            let d = crate::xpath::lib_misc::load_doc(c, &h).map_err(|e| XError::new("FODC0002", e.msg))?;
+            let d = crate::xpath::lib_misc::load_doc(c, &h)
+                .map_err(|e| XError::new("FODC0002", e.msg))?;
             let d = strip_doc(c, &d);
             let saved_focus = c.focus.take();
             let saved_cur = c.xs.current_item.take();
@@ -1882,20 +2401,34 @@ fn sort_specs(c: &mut Ctx, sorts: &[SortKey]) -> XResult<Vec<SortSpec>> {
         let descending = match order.as_deref().map(|x| x.trim()) {
             None | Some("ascending") => false,
             Some("descending") => true,
-            Some(o) => return Err(XError::new("XTDE0030", format!("Invalid sort order '{}'", o))),
+            Some(o) => {
+                return Err(XError::new(
+                    "XTDE0030",
+                    format!("Invalid sort order '{}'", o),
+                ))
+            }
         };
         let dt = opt_avt(c, &s.data_type)?;
         let number = match dt.as_deref().map(|x| x.trim()) {
             None | Some("text") => false,
             Some("number") => true,
             Some(x) if x.contains(':') => false,
-            Some(o) => return Err(XError::new("XTDE0030", format!("Invalid data-type '{}'", o))),
+            Some(o) => {
+                return Err(XError::new(
+                    "XTDE0030",
+                    format!("Invalid data-type '{}'", o),
+                ))
+            }
         };
         let coll = match opt_avt(c, &s.collation)? {
-            Some(u) => crate::xpath::lib::get_collation(c, Some(&u)).map_err(|e| XError::new("XTDE1035", e.msg))?,
+            Some(u) => crate::xpath::lib::get_collation(c, Some(&u))
+                .map_err(|e| XError::new("XTDE1035", e.msg))?,
             None => {
                 if s.lang.is_some() || s.case_order.is_some() {
-                    Collation::Uca { strength: 3, numeric: false }
+                    Collation::Uca {
+                        strength: 3,
+                        numeric: false,
+                    }
                 } else {
                     c.env.default_collation.clone()
                 }
@@ -1906,14 +2439,24 @@ fn sort_specs(c: &mut Ctx, sorts: &[SortKey]) -> XResult<Vec<SortSpec>> {
             None => None,
             Some("upper-first") => Some(true),
             Some("lower-first") => Some(false),
-            Some(o) => return Err(XError::new("XTDE0030", format!("Invalid case-order '{}'", o))),
+            Some(o) => {
+                return Err(XError::new(
+                    "XTDE0030",
+                    format!("Invalid case-order '{}'", o),
+                ))
+            }
         };
         if let Some(l) = opt_avt(c, &s.lang)? {
             if !l.is_empty() && !crate::xdm::atomic::validate_string_subtype(&l, AT::Language) {
                 return Err(XError::new("XTDE0030", format!("Invalid lang '{}'", l)));
             }
         }
-        v.push(SortSpec { descending, number, collation: coll, upper_first });
+        v.push(SortSpec {
+            descending,
+            number,
+            collation: coll,
+            upper_first,
+        });
     }
     Ok(v)
 }
@@ -1932,7 +2475,10 @@ fn sort_key_value(c: &mut Ctx, k: &SortKey, spec: &SortSpec) -> XResult<Option<A
     };
     let at = atomize(&v)?;
     if at.len() > 1 {
-        return Err(XError::new("XTTE1020", "A sort key evaluates to a sequence of more than one item"));
+        return Err(XError::new(
+            "XTTE1020",
+            "A sort key evaluates to a sequence of more than one item",
+        ));
     }
     let a = match at.into_iter().next() {
         Some(a) => a,
@@ -1951,7 +2497,12 @@ fn sort_key_value(c: &mut Ctx, k: &SortKey, spec: &SortSpec) -> XResult<Option<A
     }))
 }
 
-fn compare_sort(a: &Option<Atomic>, b: &Option<Atomic>, spec: &SortSpec, tz: i16) -> XResult<std::cmp::Ordering> {
+fn compare_sort(
+    a: &Option<Atomic>,
+    b: &Option<Atomic>,
+    spec: &SortSpec,
+    tz: i16,
+) -> XResult<std::cmp::Ordering> {
     use std::cmp::Ordering::*;
     let o = match (a, b) {
         (None, None) => Equal,
@@ -1969,7 +2520,9 @@ fn compare_sort(a: &Option<Atomic>, b: &Option<Atomic>, spec: &SortSpec, tz: i16
                 let (xs, ys) = (x.to_str(), y.to_str());
                 match spec.upper_first {
                     Some(uf) => {
-                        let o = spec.collation.compare(&xs.to_lowercase(), &ys.to_lowercase());
+                        let o = spec
+                            .collation
+                            .compare(&xs.to_lowercase(), &ys.to_lowercase());
                         if o != Equal {
                             o
                         } else {
@@ -1985,8 +2538,13 @@ fn compare_sort(a: &Option<Atomic>, b: &Option<Atomic>, spec: &SortSpec, tz: i16
                     None => spec.collation.compare(&xs, &ys),
                 }
             } else {
-                let cx = CmpCtx { collation: &spec.collation, implicit_tz: tz };
-                match compare_order(x, y, CmpOp::Lt, &cx).map_err(|e| XError::new("XTDE1030", e.msg))? {
+                let cx = CmpCtx {
+                    collation: &spec.collation,
+                    implicit_tz: tz,
+                };
+                match compare_order(x, y, CmpOp::Lt, &cx)
+                    .map_err(|e| XError::new("XTDE1030", e.msg))?
+                {
                     Some(o) => o,
                     None => Equal,
                 }
@@ -2052,16 +2610,29 @@ pub fn sort_items(c: &mut Ctx, items: Seq, sorts: &[SortKey]) -> XResult<Seq> {
 
 fn group_key(a: &Atomic, coll: &Collation) -> MapKey {
     match a {
-        Atomic::String(s, _) | Atomic::Untyped(s) | Atomic::AnyURI(s) if *coll != Collation::Codepoint => MapKey::Str(Rc::from(coll.key(s).as_str())),
+        Atomic::String(s, _) | Atomic::Untyped(s) | Atomic::AnyURI(s)
+            if *coll != Collation::Codepoint =>
+        {
+            MapKey::Str(Rc::from(coll.key(s).as_str()))
+        }
         Atomic::Untyped(s) => MapKey::Str(s.clone()),
         other => map_key(other),
     }
 }
 
-fn for_each_group(c: &mut Ctx, select: &Expr, kind: &GroupKind, sorts: &[SortKey], body: &Body, collation: &Option<Avt>, composite: bool) -> XResult<()> {
+fn for_each_group(
+    c: &mut Ctx,
+    select: &Expr,
+    kind: &GroupKind,
+    sorts: &[SortKey],
+    body: &Body,
+    collation: &Option<Avt>,
+    composite: bool,
+) -> XResult<()> {
     let pop = c.eval(select)?;
     let coll = match opt_avt(c, collation)? {
-        Some(u) => crate::xpath::lib::get_collation(c, Some(&u)).map_err(|e| XError::new("XTDE1110", e.msg))?,
+        Some(u) => crate::xpath::lib::get_collation(c, Some(&u))
+            .map_err(|e| XError::new("XTDE1110", e.msg))?,
         None => c.env.default_collation.clone(),
     };
     let n = pop.len();
@@ -2077,12 +2648,16 @@ fn for_each_group(c: &mut Ctx, select: &Expr, kind: &GroupKind, sorts: &[SortKey
                     let kv = c.eval(e)?;
                     let keys = atomize(&kv)?;
                     if composite {
-                        let k = KeyVal::Composite(keys.iter().map(|a| group_key(a, &coll)).collect());
+                        let k =
+                            KeyVal::Composite(keys.iter().map(|a| group_key(a, &coll)).collect());
                         match index.get(&k) {
                             Some(&gi) => groups[gi].1.push(it.clone()),
                             None => {
                                 index.insert(k, groups.len());
-                                groups.push((keys.into_iter().map(Item::Atomic).collect(), vec![it.clone()]));
+                                groups.push((
+                                    keys.into_iter().map(Item::Atomic).collect(),
+                                    vec![it.clone()],
+                                ));
                             }
                         }
                     } else {
@@ -2112,13 +2687,23 @@ fn for_each_group(c: &mut Ctx, select: &Expr, kind: &GroupKind, sorts: &[SortKey
                     let kv = c.eval(e)?;
                     let keys = atomize(&kv)?;
                     if !composite && keys.len() != 1 {
-                        return Err(XError::new("XTTE1100", "group-adjacent key must be a single atomic value"));
+                        return Err(XError::new(
+                            "XTTE1100",
+                            "group-adjacent key must be a single atomic value",
+                        ));
                     }
-                    let k = if composite { KeyVal::Composite(keys.iter().map(|a| group_key(a, &coll)).collect()) } else { KeyVal::One(group_key(&keys[0], &coll)) };
+                    let k = if composite {
+                        KeyVal::Composite(keys.iter().map(|a| group_key(a, &coll)).collect())
+                    } else {
+                        KeyVal::One(group_key(&keys[0], &coll))
+                    };
                     if cur_key.as_ref() == Some(&k) {
                         groups.last_mut().unwrap().1.push(it.clone());
                     } else {
-                        groups.push((keys.into_iter().map(Item::Atomic).collect(), vec![it.clone()]));
+                        groups.push((
+                            keys.into_iter().map(Item::Atomic).collect(),
+                            vec![it.clone()],
+                        ));
                         cur_key = Some(k);
                     }
                 }
@@ -2151,7 +2736,10 @@ fn for_each_group(c: &mut Ctx, select: &Expr, kind: &GroupKind, sorts: &[SortKey
     c.focus = saved_focus.clone();
     c.xs.current_item = saved_cur.clone();
     res?;
-    let mut groups: Vec<(Rc<Seq>, Rc<Seq>)> = groups.into_iter().map(|(k, m)| (Rc::new(k), Rc::new(m))).collect();
+    let mut groups: Vec<(Rc<Seq>, Rc<Seq>)> = groups
+        .into_iter()
+        .map(|(k, m)| (Rc::new(k), Rc::new(m)))
+        .collect();
     let saved_group = c.xs.current_group.take();
     let saved_key = c.xs.current_key.take();
     let has_key = matches!(kind, GroupKind::By(_) | GroupKind::Adjacent(_));
@@ -2262,7 +2850,12 @@ fn merge(c: &mut Ctx, sources: &[MergeSource], action: &Body) -> XResult<()> {
     let mut cerr = None;
     all.sort_by(|x, y| {
         for (k, s) in specs.iter().enumerate() {
-            match compare_sort(&x.0.get(k).cloned().flatten(), &y.0.get(k).cloned().flatten(), s, tz) {
+            match compare_sort(
+                &x.0.get(k).cloned().flatten(),
+                &y.0.get(k).cloned().flatten(),
+                s,
+                tz,
+            ) {
                 Ok(std::cmp::Ordering::Equal) => continue,
                 Ok(o) => return o,
                 Err(e) => {
@@ -2284,7 +2877,16 @@ fn merge(c: &mut Ctx, sources: &[MergeSource], action: &Body) -> XResult<()> {
     while i < all.len() {
         let mut j = i + 1;
         while j < all.len() {
-            let eq = specs.iter().enumerate().all(|(k, s)| compare_sort(&all[i].0.get(k).cloned().flatten(), &all[j].0.get(k).cloned().flatten(), s, tz).map(|o| o == std::cmp::Ordering::Equal).unwrap_or(false));
+            let eq = specs.iter().enumerate().all(|(k, s)| {
+                compare_sort(
+                    &all[i].0.get(k).cloned().flatten(),
+                    &all[j].0.get(k).cloned().flatten(),
+                    s,
+                    tz,
+                )
+                .map(|o| o == std::cmp::Ordering::Equal)
+                .unwrap_or(false)
+            });
             if !eq {
                 break;
             }
@@ -2296,7 +2898,12 @@ fn merge(c: &mut Ctx, sources: &[MergeSource], action: &Body) -> XResult<()> {
         }
         let mut all_items: Seq = all[i..j].iter().map(|x| x.2.clone()).collect();
         groups.insert(String::new(), std::mem::take(&mut all_items));
-        let key: Seq = all[i].0.iter().flatten().map(|a| Item::Atomic(a.clone())).collect();
+        let key: Seq = all[i]
+            .0
+            .iter()
+            .flatten()
+            .map(|a| Item::Atomic(a.clone()))
+            .collect();
         c.xs.merge_group = Some(Rc::new(groups));
         c.xs.merge_key = Some(Rc::new(key));
         r = exec_body(c, action);
@@ -2313,9 +2920,17 @@ fn merge(c: &mut Ctx, sources: &[MergeSource], action: &Body) -> XResult<()> {
 // ---------------------------------------------------------------------------
 // keys
 
-pub fn key_lookup(c: &mut Ctx, name: &QName, values: &[Atomic], top: &NodeRef) -> XResult<Vec<NodeRef>> {
+pub fn key_lookup(
+    c: &mut Ctx,
+    name: &QName,
+    values: &[Atomic],
+    top: &NodeRef,
+) -> XResult<Vec<NodeRef>> {
     let ss = ss_of(c)?;
-    let defs = ss.keys.get(name).ok_or_else(|| XError::new("XTDE1260", format!("No key named {}", name.lexical())))?;
+    let defs = ss
+        .keys
+        .get(name)
+        .ok_or_else(|| XError::new("XTDE1260", format!("No key named {}", name.lexical())))?;
     let root = top.root();
     let ikey = (name.clone(), root.doc.id, root.idx);
     let index = match c.xs.key_index.get(&ikey) {
@@ -2332,7 +2947,12 @@ pub fn key_lookup(c: &mut Ctx, name: &QName, values: &[Atomic], top: &NodeRef) -
             idx
         }
     };
-    let coll = defs[0].collation.as_deref().map(|u| crate::xpath::lib::get_collation(c, Some(u))).transpose()?.unwrap_or(Collation::Codepoint);
+    let coll = defs[0]
+        .collation
+        .as_deref()
+        .map(|u| crate::xpath::lib::get_collation(c, Some(u)))
+        .transpose()?
+        .unwrap_or(Collation::Codepoint);
     let composite = defs[0].composite;
     let mut out: Vec<NodeRef> = vec![];
     if composite {
@@ -2355,7 +2975,11 @@ pub fn key_lookup(c: &mut Ctx, name: &QName, values: &[Atomic], top: &NodeRef) -
     Ok(out)
 }
 
-fn build_key_index(c: &mut Ctx, defs: &[KeyDef], root: &NodeRef) -> XResult<HashMap<KeyVal, Vec<NodeRef>>> {
+fn build_key_index(
+    c: &mut Ctx,
+    defs: &[KeyDef],
+    root: &NodeRef,
+) -> XResult<HashMap<KeyVal, Vec<NodeRef>>> {
     let mut idx: HashMap<KeyVal, Vec<NodeRef>> = HashMap::new();
     let mut nodes: Vec<NodeRef> = vec![root.clone()];
     for d in root.descendants() {
@@ -2370,7 +2994,12 @@ fn build_key_index(c: &mut Ctx, defs: &[KeyDef], root: &NodeRef) -> XResult<Hash
     let saved_cur = c.xs.current_item.take();
     let mut res = Ok(());
     'outer: for def in defs {
-        let coll = match def.collation.as_deref().map(|u| crate::xpath::lib::get_collation(c, Some(u))).transpose() {
+        let coll = match def
+            .collation
+            .as_deref()
+            .map(|u| crate::xpath::lib::get_collation(c, Some(u)))
+            .transpose()
+        {
             Ok(x) => x.unwrap_or(Collation::Codepoint),
             Err(e) => {
                 res = Err(e);
@@ -2411,7 +3040,9 @@ fn build_key_index(c: &mut Ctx, defs: &[KeyDef], root: &NodeRef) -> XResult<Hash
                 idx.entry(k).or_default().push(n.clone());
             } else {
                 for a in v {
-                    idx.entry(KeyVal::One(group_key(&a, &coll))).or_default().push(n.clone());
+                    idx.entry(KeyVal::One(group_key(&a, &coll)))
+                        .or_default()
+                        .push(n.clone());
                 }
             }
         }
@@ -2434,19 +3065,36 @@ pub fn accumulator_value(c: &mut Ctx, name: &str, after: bool) -> XResult<Seq> {
             let e = rest.find('}').unwrap_or(0);
             QName::new(None, Some(&rest[..e]), &rest[e + 1..])
         } else if let Some(i) = s.find(':') {
-            let u = c.env.namespaces.borrow().get(&s[..i]).cloned().ok_or_else(|| XError::new("XTDE3340", "Undeclared prefix in accumulator name"))?;
+            let u = c
+                .env
+                .namespaces
+                .borrow()
+                .get(&s[..i])
+                .cloned()
+                .ok_or_else(|| XError::new("XTDE3340", "Undeclared prefix in accumulator name"))?;
             QName::new(Some(&s[..i]), Some(&u), &s[i + 1..])
         } else {
             QName::local(s)
         }
     };
-    let acc = ss.accumulators.get(&q).ok_or_else(|| XError::new("XTDE3340", format!("No accumulator named {}", name)))?;
+    let acc = ss
+        .accumulators
+        .get(&q)
+        .ok_or_else(|| XError::new("XTDE3340", format!("No accumulator named {}", name)))?;
     let n = match c.focus.as_ref().map(|f| &f.item) {
         Some(Item::Node(n)) => n.clone(),
-        _ => return Err(XError::new("XTTE3360", "accumulator functions require a node context item")),
+        _ => {
+            return Err(XError::new(
+                "XTTE3360",
+                "accumulator functions require a node context item",
+            ))
+        }
     };
     if matches!(n.kind(), NodeKind::Attribute | NodeKind::Namespace) {
-        return Err(XError::new("XTTE3360", "accumulator functions cannot be applied to attribute or namespace nodes"));
+        return Err(XError::new(
+            "XTTE3360",
+            "accumulator functions cannot be applied to attribute or namespace nodes",
+        ));
     }
     let root = n.root();
     let key = (q.clone(), root.doc.id);
@@ -2454,7 +3102,10 @@ pub fn accumulator_value(c: &mut Ctx, name: &str, after: bool) -> XResult<Seq> {
         Some(t) => t.clone(),
         None => {
             if c.xs.keys_building.contains(&q) {
-                return Err(XError::new("XTDE3400", format!("Circular dependency in accumulator {}", q.lexical())));
+                return Err(XError::new(
+                    "XTDE3400",
+                    format!("Circular dependency in accumulator {}", q.lexical()),
+                ));
             }
             c.xs.keys_building.push(q.clone());
             let t = compute_accumulator(c, acc, &root);
@@ -2468,7 +3119,11 @@ pub fn accumulator_value(c: &mut Ctx, name: &str, after: bool) -> XResult<Seq> {
     Ok(if after { aft } else { before })
 }
 
-fn compute_accumulator(c: &mut Ctx, acc: &Accumulator, root: &NodeRef) -> XResult<HashMap<u32, (Seq, Seq)>> {
+fn compute_accumulator(
+    c: &mut Ctx,
+    acc: &Accumulator,
+    root: &NodeRef,
+) -> XResult<HashMap<u32, (Seq, Seq)>> {
     let saved_frame = std::mem::replace(&mut c.frame, vec![empty_rc(); acc.frame_size.max(1)]);
     let saved_focus = c.focus.take();
     let saved_cur = c.xs.current_item.take();
@@ -2476,12 +3131,22 @@ fn compute_accumulator(c: &mut Ctx, acc: &Accumulator, root: &NodeRef) -> XResul
     let r = (|| -> XResult<()> {
         set_focus(c, Item::Node(root.clone()), 1, 1);
         let mut value = c.eval(&acc.initial)?;
-        fn walk(c: &mut Ctx, acc: &Accumulator, n: &NodeRef, value: &mut Seq, table: &mut HashMap<u32, (Seq, Seq)>) -> XResult<()> {
+        fn walk(
+            c: &mut Ctx,
+            acc: &Accumulator,
+            n: &NodeRef,
+            value: &mut Seq,
+            table: &mut HashMap<u32, (Seq, Seq)>,
+        ) -> XResult<()> {
             // pre-descent
             for (p, post, v, slot) in &acc.rules {
                 if !*post && pattern::matches(c, &p.expr, &Item::Node(n.clone()))? {
                     c.frame[*slot] = Rc::new(value.clone());
-                    let sf = c.focus.replace(Focus { item: Item::Node(n.clone()), pos: 1, size: 1 });
+                    let sf = c.focus.replace(Focus {
+                        item: Item::Node(n.clone()),
+                        pos: 1,
+                        size: 1,
+                    });
                     let nv = eval_var_value(c, v, false);
                     c.focus = sf;
                     *value = nv?;
@@ -2495,7 +3160,11 @@ fn compute_accumulator(c: &mut Ctx, acc: &Accumulator, root: &NodeRef) -> XResul
             for (p, post, v, slot) in &acc.rules {
                 if *post && pattern::matches(c, &p.expr, &Item::Node(n.clone()))? {
                     c.frame[*slot] = Rc::new(value.clone());
-                    let sf = c.focus.replace(Focus { item: Item::Node(n.clone()), pos: 1, size: 1 });
+                    let sf = c.focus.replace(Focus {
+                        item: Item::Node(n.clone()),
+                        pos: 1,
+                        size: 1,
+                    });
                     let nv = eval_var_value(c, v, false);
                     c.focus = sf;
                     *value = nv?;

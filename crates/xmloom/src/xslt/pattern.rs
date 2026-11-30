@@ -31,7 +31,11 @@ fn validate(e: &Expr, top: bool) -> XResult<()> {
         Expr::Step(..) => validate_step(e),
         Expr::Filter(base, _) => match &**base {
             Expr::ContextItem if top => Ok(()),
-            Expr::Union(..) | Expr::Intersect(..) | Expr::Except(..) | Expr::Step(..) | Expr::Path(..) => validate(base, true),
+            Expr::Union(..)
+            | Expr::Intersect(..)
+            | Expr::Except(..)
+            | Expr::Step(..)
+            | Expr::Path(..) => validate(base, true),
             Expr::Var(_) | Expr::Global(_) | Expr::Call(..) => validate_left(base),
             _ => bad(),
         },
@@ -43,7 +47,12 @@ fn validate(e: &Expr, top: bool) -> XResult<()> {
 fn validate_step(e: &Expr) -> XResult<()> {
     match e {
         Expr::Step(axis, _, _) => match axis {
-            Axis::Child | Axis::Descendant | Axis::Attribute | Axis::SelfAxis | Axis::DescendantOrSelf | Axis::Namespace => Ok(()),
+            Axis::Child
+            | Axis::Descendant
+            | Axis::Attribute
+            | Axis::SelfAxis
+            | Axis::DescendantOrSelf
+            | Axis::Namespace => Ok(()),
             _ => Err(XError::new("XTSE0340", "Invalid axis in pattern")),
         },
         Expr::Filter(base, _) => validate(base, false),
@@ -61,15 +70,23 @@ fn validate_left(e: &Expr) -> XResult<()> {
         Expr::Var(_) | Expr::Global(_) => Ok(()),
         Expr::Call(FnTarget::Builtin(b), args) => {
             let n = &*b.name.local;
-            if b.name.ns_str() == FN_NS && matches!(n, "id" | "element-with-id" | "key" | "doc" | "root") {
+            if b.name.ns_str() == FN_NS
+                && matches!(n, "id" | "element-with-id" | "key" | "doc" | "root")
+            {
                 for a in args {
                     if !matches!(a, Expr::Literal(_) | Expr::Var(_) | Expr::Global(_)) {
-                        return Err(XError::new("XTSE0340", "Pattern function arguments must be literals or variable references"));
+                        return Err(XError::new(
+                            "XTSE0340",
+                            "Pattern function arguments must be literals or variable references",
+                        ));
                     }
                 }
                 Ok(())
             } else {
-                Err(XError::new("XTSE0340", "Function not allowed at the start of a pattern"))
+                Err(XError::new(
+                    "XTSE0340",
+                    "Function not allowed at the start of a pattern",
+                ))
             }
         }
         Expr::Filter(base, _) => validate_left(base).or_else(|_| validate(base, false)),
@@ -86,9 +103,18 @@ pub fn compile_pattern(src: &str, sc: &StaticContext, scope: &mut VarScope) -> X
     if t.is_empty() {
         return Err(XError::new("XTSE0340", "Empty pattern"));
     }
-    let e = parse_xpath(t, sc, scope).map_err(|e| if e.is("XPST0003") { XError::new("XTSE0340", format!("Invalid pattern '{}': {}", src, e.msg)) } else { e })?;
+    let e = parse_xpath(t, sc, scope).map_err(|e| {
+        if e.is("XPST0003") {
+            XError::new("XTSE0340", format!("Invalid pattern '{}': {}", src, e.msg))
+        } else {
+            e
+        }
+    })?;
     validate(&e, true)?;
-    Ok(Pattern { expr: left_deep(e), text: src.to_string() })
+    Ok(Pattern {
+        expr: left_deep(e),
+        text: src.to_string(),
+    })
 }
 
 /// Re-associate path expressions into left-deep form: a/(b/c) -> (a/b)/c
@@ -121,8 +147,10 @@ pub fn default_priority(e: &Expr) -> f64 {
                 NodeTest::Name(NameTest::Any) => -0.5,
                 NodeTest::Kind(k) => match k {
                     KindTest::PI(Some(_)) => 0.0,
-                    KindTest::Element(Some(NameTest::Name(_)), None, _) | KindTest::Attribute(Some(NameTest::Name(_)), None) => 0.0,
-                    KindTest::Element(Some(NameTest::Name(_)), Some(_), _) | KindTest::Attribute(Some(NameTest::Name(_)), Some(_)) => 0.25,
+                    KindTest::Element(Some(NameTest::Name(_)), None, _)
+                    | KindTest::Attribute(Some(NameTest::Name(_)), None) => 0.0,
+                    KindTest::Element(Some(NameTest::Name(_)), Some(_), _)
+                    | KindTest::Attribute(Some(NameTest::Name(_)), Some(_)) => 0.25,
                     KindTest::Element(_, Some(_), _) | KindTest::Attribute(_, Some(_)) => 0.0,
                     KindTest::SchemaElement(_) | KindTest::SchemaAttribute(_) => 0.25,
                     KindTest::Document(Some(inner)) => match &**inner {
@@ -157,7 +185,14 @@ pub fn alternatives(e: &Expr) -> Vec<Expr> {
             v
         }
         Expr::Filter(base, preds) if preds.is_empty() => alternatives(base),
-        Expr::Filter(base, preds) if matches!(**base, Expr::Union(..)) && preds.iter().all(is_non_positional) => alternatives(base).into_iter().map(|a| Expr::Filter(Box::new(a), preds.clone())).collect(),
+        Expr::Filter(base, preds)
+            if matches!(**base, Expr::Union(..)) && preds.iter().all(is_non_positional) =>
+        {
+            alternatives(base)
+                .into_iter()
+                .map(|a| Expr::Filter(Box::new(a), preds.clone()))
+                .collect()
+        }
         other => vec![other.clone()],
     }
 }
@@ -183,9 +218,13 @@ fn step_hint(axis: Axis, test: &NodeTest) -> Option<(NodeKind, Option<std::rc::R
         NodeTest::Name(NameTest::Name(q)) => Some((principal, Some(q.local.clone()))),
         NodeTest::Name(_) => Some((principal, None)),
         NodeTest::Kind(k) => match k {
-            KindTest::Element(Some(NameTest::Name(q)), _, _) => Some((NodeKind::Element, Some(q.local.clone()))),
+            KindTest::Element(Some(NameTest::Name(q)), _, _) => {
+                Some((NodeKind::Element, Some(q.local.clone())))
+            }
             KindTest::Element(..) => Some((NodeKind::Element, None)),
-            KindTest::Attribute(Some(NameTest::Name(q)), _) => Some((NodeKind::Attribute, Some(q.local.clone()))),
+            KindTest::Attribute(Some(NameTest::Name(q)), _) => {
+                Some((NodeKind::Attribute, Some(q.local.clone())))
+            }
             KindTest::Attribute(..) => Some((NodeKind::Attribute, None)),
             KindTest::Text => Some((NodeKind::Text, None)),
             KindTest::Comment => Some((NodeKind::Comment, None)),
@@ -204,12 +243,18 @@ fn node_test_ok(n: &NodeRef, axis: Axis, test: &NodeTest) -> bool {
             Axis::Attribute => k == NodeKind::Attribute,
             Axis::Namespace => k == NodeKind::Namespace,
             Axis::SelfAxis | Axis::DescendantOrSelf => true,
-            _ => !matches!(k, NodeKind::Attribute | NodeKind::Namespace | NodeKind::Document),
+            _ => !matches!(
+                k,
+                NodeKind::Attribute | NodeKind::Namespace | NodeKind::Document
+            ),
         },
-        NodeTest::Kind(KindTest::Document(_)) => matches!(axis, Axis::Child | Axis::SelfAxis | Axis::DescendantOrSelf) && match test {
-            NodeTest::Kind(kt) => kt.matches(n),
-            _ => false,
-        },
+        NodeTest::Kind(KindTest::Document(_)) => {
+            matches!(axis, Axis::Child | Axis::SelfAxis | Axis::DescendantOrSelf)
+                && match test {
+                    NodeTest::Kind(kt) => kt.matches(n),
+                    _ => false,
+                }
+        }
         NodeTest::Kind(kt) => {
             if !kt.matches(n) {
                 return false;
@@ -217,7 +262,10 @@ fn node_test_ok(n: &NodeRef, axis: Axis, test: &NodeTest) -> bool {
             match axis {
                 Axis::Attribute => k == NodeKind::Attribute,
                 Axis::Namespace => k == NodeKind::Namespace,
-                Axis::Child | Axis::Descendant => !matches!(k, NodeKind::Attribute | NodeKind::Namespace | NodeKind::Document),
+                Axis::Child | Axis::Descendant => !matches!(
+                    k,
+                    NodeKind::Attribute | NodeKind::Namespace | NodeKind::Document
+                ),
                 _ => true,
             }
         }
@@ -251,26 +299,31 @@ pub fn matches(ctx: &mut Ctx, e: &Expr, item: &Item) -> XResult<bool> {
         Expr::Except(a, b) => Ok(matches(ctx, a, item)? && !matches(ctx, b, item)?),
         Expr::Filter(base, preds) if matches!(**base, Expr::ContextItem) => {
             // predicate pattern: any item
-            let saved = ctx.focus.replace(Focus { item: item.clone(), pos: 1, size: 1 });
+            let saved = ctx.focus.replace(Focus {
+                item: item.clone(),
+                pos: 1,
+                size: 1,
+            });
             let mut ok = true;
             for p in preds {
                 let r = ctx.eval(p);
                 match r {
                     Ok(v) => {
-                        let t = if v.len() == 1 && matches!(&v[0], Item::Atomic(a) if a.is_numeric()) {
-                            match &v[0] {
-                                Item::Atomic(a) => a.to_f64() == 1.0,
-                                _ => false,
-                            }
-                        } else {
-                            match ebv_seq(&v) {
-                                Ok(b) => b,
-                                Err(e) => {
-                                    ctx.focus = saved;
-                                    return Err(e);
+                        let t =
+                            if v.len() == 1 && matches!(&v[0], Item::Atomic(a) if a.is_numeric()) {
+                                match &v[0] {
+                                    Item::Atomic(a) => a.to_f64() == 1.0,
+                                    _ => false,
                                 }
-                            }
-                        };
+                            } else {
+                                match ebv_seq(&v) {
+                                    Ok(b) => b,
+                                    Err(e) => {
+                                        ctx.focus = saved;
+                                        return Err(e);
+                                    }
+                                }
+                            };
                         if !t {
                             ok = false;
                             break;
@@ -299,7 +352,9 @@ pub fn matches(ctx: &mut Ctx, e: &Expr, item: &Item) -> XResult<bool> {
 fn match_node(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
     match e {
         Expr::Root => Ok(n.kind() == NodeKind::Document),
-        Expr::Union(..) | Expr::Intersect(..) | Expr::Except(..) => matches(ctx, e, &Item::Node(n.clone())),
+        Expr::Union(..) | Expr::Intersect(..) | Expr::Except(..) => {
+            matches(ctx, e, &Item::Node(n.clone()))
+        }
         Expr::Step(axis, test, preds) => {
             if !node_test_ok(n, *axis, test) {
                 return Ok(false);
@@ -321,7 +376,11 @@ fn match_node(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
                     if !match_node(ctx, &Expr::Path(left.clone(), base.clone()), n)? {
                         return Ok(false);
                     }
-                    let saved = ctx.focus.replace(Focus { item: Item::Node(n.clone()), pos: 1, size: 1 });
+                    let saved = ctx.focus.replace(Focus {
+                        item: Item::Node(n.clone()),
+                        pos: 1,
+                        size: 1,
+                    });
                     let mut ok = true;
                     for p in preds {
                         let v = ctx.eval(p);
@@ -372,17 +431,29 @@ fn match_node(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
                 _ => return Err(XError::new("XTSE0340", "Invalid axis in pattern")),
             };
             for o in origins {
-                if match_left(ctx, left, &o)? && (preds.is_empty() || check_preds(ctx, n, Some(&o), axis, test, preds)?) {
+                if match_left(ctx, left, &o)?
+                    && (preds.is_empty() || check_preds(ctx, n, Some(&o), axis, test, preds)?)
+                {
                     return Ok(true);
                 }
             }
             Ok(false)
         }
-        Expr::Filter(base, preds) if !matches!(**base, Expr::Var(_) | Expr::Global(_) | Expr::Call(..)) && preds.iter().all(is_non_positional) => {
+        Expr::Filter(base, preds)
+            if !matches!(**base, Expr::Var(_) | Expr::Global(_) | Expr::Call(..))
+                && preds.iter().all(is_non_positional) =>
+        {
             if !match_node(ctx, base, n)? {
                 return Ok(false);
             }
-            check_preds(ctx, n, None, Axis::SelfAxis, &NodeTest::Kind(KindTest::AnyKind), preds)
+            check_preds(
+                ctx,
+                n,
+                None,
+                Axis::SelfAxis,
+                &NodeTest::Kind(KindTest::AnyKind),
+                preds,
+            )
         }
         Expr::Filter(base, preds) => {
             // e.g. (a|b)[1] or $x[1]: fallback to evaluation
@@ -400,7 +471,11 @@ fn match_left(ctx: &mut Ctx, left: &Expr, o: &NodeRef) -> XResult<bool> {
         Expr::Root => Ok(o.kind() == NodeKind::Document),
         Expr::Var(_) | Expr::Global(_) | Expr::Call(..) | Expr::Filter(..) => {
             // anchor: evaluate with context = root(o)
-            let saved = ctx.focus.replace(Focus { item: Item::Node(o.root()), pos: 1, size: 1 });
+            let saved = ctx.focus.replace(Focus {
+                item: Item::Node(o.root()),
+                pos: 1,
+                size: 1,
+            });
             let r = ctx.eval(left);
             ctx.focus = saved;
             let v = r?;
@@ -410,10 +485,21 @@ fn match_left(ctx: &mut Ctx, left: &Expr, o: &NodeRef) -> XResult<bool> {
     }
 }
 
-fn check_preds(ctx: &mut Ctx, n: &NodeRef, origin: Option<&NodeRef>, axis: Axis, test: &NodeTest, preds: &[Expr]) -> XResult<bool> {
+fn check_preds(
+    ctx: &mut Ctx,
+    n: &NodeRef,
+    origin: Option<&NodeRef>,
+    axis: Axis,
+    test: &NodeTest,
+    preds: &[Expr],
+) -> XResult<bool> {
     let positional = preds.iter().any(|p| !is_non_positional(p));
     if !positional {
-        let saved = ctx.focus.replace(Focus { item: Item::Node(n.clone()), pos: 1, size: 1 });
+        let saved = ctx.focus.replace(Focus {
+            item: Item::Node(n.clone()),
+            pos: 1,
+            size: 1,
+        });
         for p in preds {
             let r = ctx.eval(p);
             let v = match r {
@@ -457,7 +543,11 @@ fn check_preds(ctx: &mut Ctx, n: &NodeRef, origin: Option<&NodeRef>, axis: Axis,
 fn fallback(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
     // Evaluate the pattern as an expression from the root and test membership.
     let root = n.root();
-    let saved = ctx.focus.replace(Focus { item: Item::Node(root.clone()), pos: 1, size: 1 });
+    let saved = ctx.focus.replace(Focus {
+        item: Item::Node(root.clone()),
+        pos: 1,
+        size: 1,
+    });
     let r = ctx.eval(e);
     let mut found = match &r {
         Ok(v) => v.iter().any(|i| matches!(i, Item::Node(x) if x == n)),
@@ -467,7 +557,11 @@ fn fallback(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
         // relative patterns: try evaluating with each ancestor as context
         let mut cur = n.parent();
         while let Some(p) = cur {
-            ctx.focus = Some(Focus { item: Item::Node(p.clone()), pos: 1, size: 1 });
+            ctx.focus = Some(Focus {
+                item: Item::Node(p.clone()),
+                pos: 1,
+                size: 1,
+            });
             if let Ok(v) = ctx.eval(e) {
                 if v.iter().any(|i| matches!(i, Item::Node(x) if x == n)) {
                     found = true;

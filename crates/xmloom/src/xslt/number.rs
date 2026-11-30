@@ -21,7 +21,12 @@ fn avt_s(c: &mut Ctx, a: &Option<Avt>) -> XResult<Option<String>> {
                     AvtPart::Expr(e) => {
                         let v = c.eval(e)?;
                         let at = atomize(&v)?;
-                        s.push_str(&at.iter().map(|x| x.to_str().to_string()).collect::<Vec<_>>().join(" "));
+                        s.push_str(
+                            &at.iter()
+                                .map(|x| x.to_str().to_string())
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                        );
                     }
                 }
             }
@@ -79,7 +84,9 @@ pub fn xsl_number(c: &mut Ctx, spec: &NumberSpec) -> XResult<String> {
                     continue;
                 }
                 x if x.is_numeric() => x.to_f64(),
-                Atomic::Untyped(s) | Atomic::String(s, _) => crate::xdm::atomic::parse_double(s).unwrap_or(f64::NAN),
+                Atomic::Untyped(s) | Atomic::String(s, _) => {
+                    crate::xdm::atomic::parse_double(s).unwrap_or(f64::NAN)
+                }
                 Atomic::Boolean(b) => *b as i32 as f64,
                 _ => f64::NAN,
             };
@@ -89,7 +96,10 @@ pub fn xsl_number(c: &mut Ctx, spec: &NumberSpec) -> XResult<String> {
             }
             let r = (f + 0.5).floor();
             if r < 0.0 {
-                return Err(XError::new("XTDE0980", format!("xsl:number value {} is negative", f)));
+                return Err(XError::new(
+                    "XTDE0980",
+                    format!("xsl:number value {} is negative", f),
+                ));
             }
             nums.push(Ok(r as i128));
         }
@@ -99,13 +109,28 @@ pub fn xsl_number(c: &mut Ctx, spec: &NumberSpec) -> XResult<String> {
                 let v = c.eval(s)?;
                 match v.as_slice() {
                     [Item::Node(n)] => n.clone(),
-                    _ => return Err(XError::new("XTTE1000", "xsl:number select must yield a single node")),
+                    _ => {
+                        return Err(XError::new(
+                            "XTTE1000",
+                            "xsl:number select must yield a single node",
+                        ))
+                    }
                 }
             }
             None => match c.context_item() {
                 Ok(Item::Node(n)) => n.clone(),
-                Ok(_) => return Err(XError::new("XTTE0990", "xsl:number requires a node context item")),
-                Err(_) => return Err(XError::new("XTDE0980", "xsl:number requires a context item")),
+                Ok(_) => {
+                    return Err(XError::new(
+                        "XTTE0990",
+                        "xsl:number requires a node context item",
+                    ))
+                }
+                Err(_) => {
+                    return Err(XError::new(
+                        "XTDE0980",
+                        "xsl:number requires a context item",
+                    ))
+                }
             },
         };
         match spec.level.as_str() {
@@ -161,7 +186,11 @@ pub fn xsl_number(c: &mut Ctx, spec: &NumberSpec) -> XResult<String> {
                     all.push(d.clone());
                     if e {
                         all.extend(d.attributes());
-                        all.extend(d.namespace_nodes().into_iter().filter(|_| node.kind() == NodeKind::Namespace));
+                        all.extend(
+                            d.namespace_nodes()
+                                .into_iter()
+                                .filter(|_| node.kind() == NodeKind::Namespace),
+                        );
                     }
                 }
                 let mut count = 0;
@@ -188,7 +217,13 @@ pub fn xsl_number(c: &mut Ctx, spec: &NumberSpec) -> XResult<String> {
     }
     // start-at
     if let Some(sa) = avt_s(c, &spec.start_at)? {
-        let starts: Vec<i128> = sa.split_whitespace().map(|t| t.parse::<i128>().map_err(|_| XError::new("XTDE0030", format!("Invalid start-at '{}'", sa)))).collect::<XResult<_>>()?;
+        let starts: Vec<i128> = sa
+            .split_whitespace()
+            .map(|t| {
+                t.parse::<i128>()
+                    .map_err(|_| XError::new("XTDE0030", format!("Invalid start-at '{}'", sa)))
+            })
+            .collect::<XResult<_>>()?;
         if starts.is_empty() {
             return Err(XError::new("XTDE0030", "Invalid start-at"));
         }
@@ -202,10 +237,19 @@ pub fn xsl_number(c: &mut Ctx, spec: &NumberSpec) -> XResult<String> {
     let fmt = avt_s(c, &Some(spec.format.clone()))?.unwrap_or_else(|| "1".into());
     let gsep = avt_s(c, &spec.grouping_separator)?;
     let gsize = avt_s(c, &spec.grouping_size)?;
-    let ordinal = avt_s(c, &spec.ordinal)?.map(|o| !o.is_empty() && o != "no").unwrap_or(false);
+    let ordinal = avt_s(c, &spec.ordinal)?
+        .map(|o| !o.is_empty() && o != "no")
+        .unwrap_or(false);
     let lang = avt_s(c, &spec.lang)?;
     let _ = avt_s(c, &spec.letter_value)?;
-    format_number_list(&nums, &fmt, gsep.as_deref(), gsize.as_deref(), ordinal, lang.as_deref())
+    format_number_list(
+        &nums,
+        &fmt,
+        gsep.as_deref(),
+        gsize.as_deref(),
+        ordinal,
+        lang.as_deref(),
+    )
 }
 
 fn split_format(fmt: &str) -> (String, Vec<(String, String)>, String) {
@@ -242,26 +286,57 @@ fn split_format(fmt: &str) -> (String, Vec<(String, String)>, String) {
     (prefix, toks, suffix)
 }
 
-pub fn format_number_list(nums: &[Result<i128, String>], fmt: &str, gsep: Option<&str>, gsize: Option<&str>, ordinal: bool, lang: Option<&str>) -> XResult<String> {
+pub fn format_number_list(
+    nums: &[Result<i128, String>],
+    fmt: &str,
+    gsep: Option<&str>,
+    gsize: Option<&str>,
+    ordinal: bool,
+    lang: Option<&str>,
+) -> XResult<String> {
     let (prefix, toks, suffix) = split_format(fmt);
-    let toks = if toks.is_empty() { vec![(String::new(), "1".to_string())] } else { toks };
+    let toks = if toks.is_empty() {
+        vec![(String::new(), "1".to_string())]
+    } else {
+        toks
+    };
     let mut out = String::new();
     if nums.is_empty() {
         return Ok(format!("{}{}", prefix, suffix));
     }
     out.push_str(&prefix);
     for (i, n) in nums.iter().enumerate() {
-        let (sep, tok) = if i < toks.len() { toks[i].clone() } else { (toks.last().map(|t| if toks.len() > 1 { t.0.clone() } else { ".".to_string() }).unwrap_or(".".into()), toks.last().unwrap().1.clone()) };
+        let (sep, tok) = if i < toks.len() {
+            toks[i].clone()
+        } else {
+            (
+                toks.last()
+                    .map(|t| {
+                        if toks.len() > 1 {
+                            t.0.clone()
+                        } else {
+                            ".".to_string()
+                        }
+                    })
+                    .unwrap_or(".".into()),
+                toks.last().unwrap().1.clone(),
+            )
+        };
         if i > 0 {
             out.push_str(if sep.is_empty() { "." } else { &sep });
         }
         match n {
             Err(s) => out.push_str(s),
             Ok(v) => {
-                let mut s = format_int_token(*v, &tok, ordinal, lang).unwrap_or_else(|_| v.to_string());
+                let mut s =
+                    format_int_token(*v, &tok, ordinal, lang).unwrap_or_else(|_| v.to_string());
                 if let (Some(gs), Some(gz)) = (gsep, gsize) {
                     if let Ok(size) = gz.trim().parse::<usize>() {
-                        if size > 0 && !gs.is_empty() && s.chars().all(|c| c.is_ascii_digit() || digit_value(c).is_some()) {
+                        if size > 0
+                            && !gs.is_empty()
+                            && s.chars()
+                                .all(|c| c.is_ascii_digit() || digit_value(c).is_some())
+                        {
                             let cs: Vec<char> = s.chars().collect();
                             let mut o: Vec<char> = vec![];
                             for (k, ch) in cs.iter().rev().enumerate() {

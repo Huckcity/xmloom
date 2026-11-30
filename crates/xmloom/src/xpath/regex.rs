@@ -69,7 +69,12 @@ pub fn parse_flags(f: &str) -> XResult<Flags> {
             'i' => fl.i = true,
             'x' => fl.x = true,
             'q' => fl.q = true,
-            _ => return Err(XError::new("FORX0001", format!("Invalid regular expression flag '{}'", c))),
+            _ => {
+                return Err(XError::new(
+                    "FORX0001",
+                    format!("Invalid regular expression flag '{}'", c),
+                ))
+            }
         }
     }
     Ok(fl)
@@ -169,7 +174,9 @@ impl P {
                     if n.is_empty() {
                         return rxerr("Invalid quantifier");
                     }
-                    let min: u32 = n.parse().map_err(|_| XError::new("FORX0002", "quantifier too large"))?;
+                    let min: u32 = n
+                        .parse()
+                        .map_err(|_| XError::new("FORX0002", "quantifier too large"))?;
                     let max;
                     if self.peek() == Some(',') {
                         self.i += 1;
@@ -182,7 +189,14 @@ impl P {
                                 break;
                             }
                         }
-                        max = if m.is_empty() { None } else { Some(m.parse::<u32>().map_err(|_| XError::new("FORX0002", "quantifier too large"))?) };
+                        max = if m.is_empty() {
+                            None
+                        } else {
+                            Some(
+                                m.parse::<u32>()
+                                    .map_err(|_| XError::new("FORX0002", "quantifier too large"))?,
+                            )
+                        };
                     } else {
                         max = Some(min);
                     }
@@ -210,25 +224,30 @@ impl P {
             node = Node::Repeat(Box::new(node), min, max, greedy);
             // XSD does not allow stacked quantifiers like a**, but XPath allows a*? only
             match self.peek() {
-                Some('*') | Some('+') | Some('?') | Some('{') => return rxerr("Multiple quantifiers"),
+                Some('*') | Some('+') | Some('?') | Some('{') => {
+                    return rxerr("Multiple quantifiers")
+                }
                 _ => return Ok(node),
             }
         }
     }
     fn atom(&mut self) -> XResult<Node> {
-        let c = self.next().ok_or_else(|| XError::new("FORX0002", "Unexpected end of regex"))?;
+        let c = self
+            .next()
+            .ok_or_else(|| XError::new("FORX0002", "Unexpected end of regex"))?;
         match c {
             '.' => Ok(Node::Any),
             '^' => Ok(Node::Start),
             '$' => Ok(Node::End),
             '(' => {
-                let cap = if self.c.get(self.i) == Some(&'?') && self.c.get(self.i + 1) == Some(&':') {
-                    self.i += 2;
-                    None
-                } else {
-                    self.ngroups += 1;
-                    Some(self.ngroups)
-                };
+                let cap =
+                    if self.c.get(self.i) == Some(&'?') && self.c.get(self.i + 1) == Some(&':') {
+                        self.i += 2;
+                        None
+                    } else {
+                        self.ngroups += 1;
+                        Some(self.ngroups)
+                    };
                 let inner = self.regex()?;
                 if self.next() != Some(')') {
                     return rxerr("Missing ')'");
@@ -251,14 +270,25 @@ impl P {
         }
     }
     fn escape(&mut self, in_class: bool) -> XResult<Node> {
-        let c = self.c.get(self.i).copied().ok_or_else(|| XError::new("FORX0002", "Trailing backslash"))?;
+        let c = self
+            .c
+            .get(self.i)
+            .copied()
+            .ok_or_else(|| XError::new("FORX0002", "Trailing backslash"))?;
         self.i += 1;
         match c {
             'n' => Ok(Node::Char('\n')),
             'r' => Ok(Node::Char('\r')),
             't' => Ok(Node::Char('\t')),
-            '\\' | '|' | '.' | '?' | '*' | '+' | '(' | ')' | '{' | '}' | '-' | '[' | ']' | '^' | '$' => Ok(Node::Char(c)),
-            's' | 'S' | 'd' | 'D' | 'w' | 'W' | 'i' | 'I' | 'c' | 'C' => Ok(Node::Class(Box::new(Class { neg: false, items: vec![ClassItem::Multi(c)], subtract: None }))),
+            '\\' | '|' | '.' | '?' | '*' | '+' | '(' | ')' | '{' | '}' | '-' | '[' | ']' | '^'
+            | '$' => Ok(Node::Char(c)),
+            's' | 'S' | 'd' | 'D' | 'w' | 'W' | 'i' | 'I' | 'c' | 'C' => {
+                Ok(Node::Class(Box::new(Class {
+                    neg: false,
+                    items: vec![ClassItem::Multi(c)],
+                    subtract: None,
+                })))
+            }
             'p' | 'P' => {
                 if self.c.get(self.i) != Some(&'{') {
                     return rxerr("Expected '{' after \\p");
@@ -290,7 +320,11 @@ impl P {
                     }
                     ClassItem::Cat(name, neg)
                 };
-                Ok(Node::Class(Box::new(Class { neg: false, items: vec![item], subtract: None })))
+                Ok(Node::Class(Box::new(Class {
+                    neg: false,
+                    items: vec![item],
+                    subtract: None,
+                })))
             }
             '0'..='9' if !in_class => {
                 if c == '0' {
@@ -310,7 +344,10 @@ impl P {
                     break;
                 }
                 if n > self.ngroups || !self.closed_groups.contains(&n) {
-                    return rxerr(format!("Back-reference \\{} to a non-existent or unclosed group", n));
+                    return rxerr(format!(
+                        "Back-reference \\{} to a non-existent or unclosed group",
+                        n
+                    ));
                 }
                 Ok(Node::Backref(n))
             }
@@ -318,7 +355,11 @@ impl P {
         }
     }
     fn class_body(&mut self) -> XResult<Class> {
-        let mut cl = Class { neg: false, items: vec![], subtract: None };
+        let mut cl = Class {
+            neg: false,
+            items: vec![],
+            subtract: None,
+        };
         if self.c.get(self.i) == Some(&'^') {
             self.i += 1;
             cl.neg = true;
@@ -381,7 +422,13 @@ impl P {
             }
             let s = start.unwrap();
             // range?
-            if self.c.get(self.i) == Some(&'-') && self.c.get(self.i + 1).map(|x| *x != ']' && *x != '[').unwrap_or(false) {
+            if self.c.get(self.i) == Some(&'-')
+                && self
+                    .c
+                    .get(self.i + 1)
+                    .map(|x| *x != ']' && *x != '[')
+                    .unwrap_or(false)
+            {
                 self.i += 1;
                 let e = self.c[self.i];
                 let end = if e == '\\' {
@@ -412,12 +459,49 @@ impl P {
 fn valid_category(n: &str) -> bool {
     matches!(
         n,
-        "L" | "Lu" | "Ll" | "Lt" | "Lm" | "Lo" | "M" | "Mn" | "Mc" | "Me" | "N" | "Nd" | "Nl" | "No" | "P" | "Pc" | "Pd" | "Ps" | "Pe" | "Pi" | "Pf" | "Po" | "Z" | "Zs" | "Zl" | "Zp" | "S" | "Sm" | "Sc" | "Sk" | "So" | "C" | "Cc" | "Cf" | "Co" | "Cn"
+        "L" | "Lu"
+            | "Ll"
+            | "Lt"
+            | "Lm"
+            | "Lo"
+            | "M"
+            | "Mn"
+            | "Mc"
+            | "Me"
+            | "N"
+            | "Nd"
+            | "Nl"
+            | "No"
+            | "P"
+            | "Pc"
+            | "Pd"
+            | "Ps"
+            | "Pe"
+            | "Pi"
+            | "Pf"
+            | "Po"
+            | "Z"
+            | "Zs"
+            | "Zl"
+            | "Zp"
+            | "S"
+            | "Sm"
+            | "Sc"
+            | "Sk"
+            | "So"
+            | "C"
+            | "Cc"
+            | "Cf"
+            | "Co"
+            | "Cn"
     )
 }
 
 fn norm_block(s: &str) -> String {
-    s.chars().filter(|c| *c != ' ' && *c != '_').collect::<String>().to_lowercase()
+    s.chars()
+        .filter(|c| *c != ' ' && *c != '_')
+        .collect::<String>()
+        .to_lowercase()
 }
 
 thread_local! {
@@ -450,7 +534,9 @@ fn block_matches(name: &str, c: char) -> bool {
     match n.as_str() {
         "greek" => return (0x370..=0x3FF).contains(&cp),
         "combiningmarksforsymbols" => return (0x20D0..=0x20FF).contains(&cp),
-        "privateuse" => return (0xE000..=0xF8FF).contains(&cp) || (0xF0000..=0x10FFFF).contains(&cp),
+        "privateuse" => {
+            return (0xE000..=0xF8FF).contains(&cp) || (0xF0000..=0x10FFFF).contains(&cp)
+        }
         "cyrillicsupplementary" => return (0x500..=0x52F).contains(&cp),
         _ => {}
     }
@@ -491,8 +577,16 @@ fn multi_matches(m: char, c: char) -> bool {
 }
 
 fn case_variants(c: char) -> [char; 3] {
-    let l = c.to_lowercase().next().filter(|_| c.to_lowercase().count() == 1).unwrap_or(c);
-    let u = c.to_uppercase().next().filter(|_| c.to_uppercase().count() == 1).unwrap_or(c);
+    let l = c
+        .to_lowercase()
+        .next()
+        .filter(|_| c.to_lowercase().count() == 1)
+        .unwrap_or(c);
+    let u = c
+        .to_uppercase()
+        .next()
+        .filter(|_| c.to_uppercase().count() == 1)
+        .unwrap_or(c);
     [c, l, u]
 }
 
@@ -524,7 +618,11 @@ impl Class {
         let v = case_variants(c);
         if self.neg {
             // for negated classes, the character matches if no case variant is in the positive set
-            let pos = Class { neg: false, items: self.items.clone(), subtract: self.subtract.clone() };
+            let pos = Class {
+                neg: false,
+                items: self.items.clone(),
+                subtract: self.subtract.clone(),
+            };
             return !v.iter().any(|x| pos.matches_raw(*x));
         }
         v.iter().any(|x| self.matches_raw(*x))
@@ -615,7 +713,11 @@ impl Compiler {
                         self.emit(Inst::Progress(mark));
                         self.emit(Inst::Jmp(l1));
                         let l3 = self.prog.len();
-                        self.prog[l1] = if *greedy { Inst::Split(l1 + 1, l3) } else { Inst::Split(l3, l1 + 1) };
+                        self.prog[l1] = if *greedy {
+                            Inst::Split(l1 + 1, l3)
+                        } else {
+                            Inst::Split(l3, l1 + 1)
+                        };
                     }
                     Some(mx) => {
                         let extra = mx - min;
@@ -627,7 +729,11 @@ impl Compiler {
                         }
                         let end = self.prog.len();
                         for s in splits {
-                            self.prog[s] = if *greedy { Inst::Split(s + 1, end) } else { Inst::Split(end, s + 1) };
+                            self.prog[s] = if *greedy {
+                                Inst::Split(s + 1, end)
+                            } else {
+                                Inst::Split(end, s + 1)
+                            };
                         }
                     }
                 }
@@ -655,21 +761,47 @@ impl Regex {
         let node = if fl.q {
             Node::Concat(pattern.chars().map(Node::Char).collect())
         } else {
-            let mut p = P { c: pattern.chars().collect(), i: 0, ngroups: 0, closed_groups: HashSet::new(), xmode: fl.x };
+            let mut p = P {
+                c: pattern.chars().collect(),
+                i: 0,
+                ngroups: 0,
+                closed_groups: HashSet::new(),
+                xmode: fl.x,
+            };
             let n = p.regex()?;
             if p.peek().is_some() {
                 return rxerr("Unmatched ')' in regex");
             }
             let ng = p.ngroups;
-            let mut c = Compiler { prog: vec![], classes: vec![], nmarks: 0 };
+            let mut c = Compiler {
+                prog: vec![],
+                classes: vec![],
+                nmarks: 0,
+            };
             c.compile(&n)?;
             c.emit(Inst::Match);
-            return Ok(Regex { prog: c.prog, classes: c.classes, ngroups: ng, flags: fl, nmarks: c.nmarks });
+            return Ok(Regex {
+                prog: c.prog,
+                classes: c.classes,
+                ngroups: ng,
+                flags: fl,
+                nmarks: c.nmarks,
+            });
         };
-        let mut c = Compiler { prog: vec![], classes: vec![], nmarks: 0 };
+        let mut c = Compiler {
+            prog: vec![],
+            classes: vec![],
+            nmarks: 0,
+        };
         c.compile(&node)?;
         c.emit(Inst::Match);
-        Ok(Regex { prog: c.prog, classes: c.classes, ngroups: 0, flags: fl, nmarks: c.nmarks })
+        Ok(Regex {
+            prog: c.prog,
+            classes: c.classes,
+            ngroups: 0,
+            flags: fl,
+            nmarks: c.nmarks,
+        })
     }
 
     /// Does the regex match the empty string?
@@ -737,7 +869,9 @@ impl Regex {
                     }
                 }
                 Inst::Any => {
-                    if pos < text.len() && (self.flags.s || (text[pos] != '\n' && text[pos] != '\r')) {
+                    if pos < text.len()
+                        && (self.flags.s || (text[pos] != '\n' && text[pos] != '\r'))
+                    {
                         pos += 1;
                         pc += 1;
                         true
@@ -803,7 +937,9 @@ impl Regex {
                     match (caps[2 * n], caps[2 * n + 1]) {
                         (Some(s), Some(e)) => {
                             let len = e - s;
-                            if pos + len <= text.len() && (0..len).all(|k| self.char_eq(text[s + k], text[pos + k])) {
+                            if pos + len <= text.len()
+                                && (0..len).all(|k| self.char_eq(text[s + k], text[pos + k]))
+                            {
                                 pos += len;
                                 pc += 1;
                                 true
@@ -844,7 +980,13 @@ impl Regex {
 }
 
 /// Validate a replacement string and expand it for a match.
-pub fn expand_replacement(rep: &[char], caps: &[Option<usize>], text: &[char], ngroups: usize, literal: bool) -> XResult<String> {
+pub fn expand_replacement(
+    rep: &[char],
+    caps: &[Option<usize>],
+    text: &[char],
+    ngroups: usize,
+    literal: bool,
+) -> XResult<String> {
     let mut out = String::new();
     if literal {
         out.extend(rep.iter());
@@ -857,7 +999,12 @@ pub fn expand_replacement(rep: &[char], caps: &[Option<usize>], text: &[char], n
             match rep.get(i + 1) {
                 Some('\\') => out.push('\\'),
                 Some('$') => out.push('$'),
-                _ => return Err(XError::new("FORX0004", "Invalid escape in replacement string")),
+                _ => {
+                    return Err(XError::new(
+                        "FORX0004",
+                        "Invalid escape in replacement string",
+                    ))
+                }
             }
             i += 2;
         } else if c == '$' {
@@ -876,7 +1023,10 @@ pub fn expand_replacement(rep: &[char], caps: &[Option<usize>], text: &[char], n
                 j += 1;
             }
             if n <= ngroups {
-                if let (Some(s), Some(e)) = (caps.get(2 * n).copied().flatten(), caps.get(2 * n + 1).copied().flatten()) {
+                if let (Some(s), Some(e)) = (
+                    caps.get(2 * n).copied().flatten(),
+                    caps.get(2 * n + 1).copied().flatten(),
+                ) {
                     out.extend(text[s..e].iter());
                 }
             }
@@ -898,7 +1048,10 @@ pub fn check_replacement(rep: &str, literal: bool) -> XResult<()> {
     while i < r.len() {
         if r[i] == '\\' {
             if !matches!(r.get(i + 1), Some('\\') | Some('$')) {
-                return Err(XError::new("FORX0004", "Invalid escape in replacement string"));
+                return Err(XError::new(
+                    "FORX0004",
+                    "Invalid escape in replacement string",
+                ));
             }
             i += 2;
         } else if r[i] == '$' {

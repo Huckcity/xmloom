@@ -28,7 +28,11 @@ Secondary result documents (xsl:result-document) are written relative to the out
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let r = std::thread::Builder::new().stack_size(256 * 1024 * 1024).spawn(move || run(args)).unwrap().join();
+    let r = std::thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(move || run(args))
+        .unwrap()
+        .join();
     match r {
         Ok(Ok(code)) => code,
         Ok(Err(e)) => {
@@ -43,7 +47,12 @@ fn load_doc(path: &str) -> Result<Rc<xmloom::xml::tree::Document>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {}", path, e))?;
     let text = decode_bytes(&bytes)?;
     let uri = xmloom::uri::path_to_uri(Path::new(path));
-    let opts = ParseOptions { base_uri: Some(uri), load_external: true, namespaces: true, ..Default::default() };
+    let opts = ParseOptions {
+        base_uri: Some(uri),
+        load_external: true,
+        namespaces: true,
+        ..Default::default()
+    };
     parse_document(&text, &opts).map_err(|e| format!("{}: {}", path, e))
 }
 
@@ -98,7 +107,8 @@ fn transform_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let xsl = xsl.ok_or("missing -xsl:STYLESHEET")?;
-    let ss = compile_stylesheet_file(Path::new(&xsl)).map_err(|e| format!("compiling {}: {}", xsl, e))?;
+    let ss = compile_stylesheet_file(Path::new(&xsl))
+        .map_err(|e| format!("compiling {}: {}", xsl, e))?;
     let mut t = Transform::new(ss);
     if let Some(s) = &source {
         let d = load_doc(s)?;
@@ -112,19 +122,31 @@ fn transform_cmd(args: &[String]) -> Result<ExitCode, String> {
             let mut ctx = Ctx::new(Rc::new(DynEnv::new()));
             x.evaluate(&mut ctx, None).map_err(|e| e.to_string())?
         } else {
-            vec![Item::Atomic(xmloom::xdm::atomic::Atomic::Untyped(Rc::from(v.as_str())))]
+            vec![Item::Atomic(xmloom::xdm::atomic::Atomic::Untyped(
+                Rc::from(v.as_str()),
+            ))]
         };
         t.params.push((q, val));
     }
     if let Some(n) = it {
-        t.initial_template = Some(if n.is_empty() { QName::new(Some("xsl"), Some("http://www.w3.org/1999/XSL/Transform"), "initial-template") } else { QName::local(&n) });
+        t.initial_template = Some(if n.is_empty() {
+            QName::new(
+                Some("xsl"),
+                Some("http://www.w3.org/1999/XSL/Transform"),
+                "initial-template",
+            )
+        } else {
+            QName::local(&n)
+        });
     }
     if let Some(m) = im {
         t.initial_mode = Some(QName::local(&m));
         t.initial_mode_set = true;
     }
     let out_path = out.as_ref().map(PathBuf::from);
-    t.base_output_uri = Some(xmloom::uri::path_to_uri(&out_path.clone().unwrap_or_else(|| PathBuf::from("out.xml"))));
+    t.base_output_uri = Some(xmloom::uri::path_to_uri(
+        &out_path.clone().unwrap_or_else(|| PathBuf::from("out.xml")),
+    ));
     let r = t.run().map_err(|e| e.to_string())?;
     for m in &r.messages {
         eprintln!("{}", m);
@@ -163,7 +185,10 @@ fn xpath_cmd(args: &[String]) -> Result<ExitCode, String> {
     };
     let mut sc = StaticContext::default();
     if let Some(Item::Node(n)) = &ctx_item {
-        if let Some(e) = n.children().find(|c| c.kind() == xmloom::xml::tree::NodeKind::Element) {
+        if let Some(e) = n
+            .children()
+            .find(|c| c.kind() == xmloom::xml::tree::NodeKind::Element)
+        {
             for (p, u) in e.in_scope_namespaces() {
                 if !p.is_empty() {
                     sc.namespaces.entry(p.to_string()).or_insert(u.to_string());
@@ -174,8 +199,14 @@ fn xpath_cmd(args: &[String]) -> Result<ExitCode, String> {
     let x = XPath::compile(&expr, &sc).map_err(|e| e.to_string())?;
     let mut ctx = Ctx::new(Rc::new(DynEnv::new()));
     let v = x.evaluate(&mut ctx, ctx_item).map_err(|e| e.to_string())?;
-    let p = xmloom::xml::serialize::SerParams { method: xmloom::xml::serialize::Method::Adaptive, ..Default::default() };
-    println!("{}", xmloom::xml::serialize::serialize(&v, &p).map_err(|e| e.to_string())?);
+    let p = xmloom::xml::serialize::SerParams {
+        method: xmloom::xml::serialize::Method::Adaptive,
+        ..Default::default()
+    };
+    println!(
+        "{}",
+        xmloom::xml::serialize::serialize(&v, &p).map_err(|e| e.to_string())?
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -199,19 +230,33 @@ fn schematron_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let sch = sch.ok_or("missing -sch:RULES")?;
-    let opts = xmloom::schematron::SchematronOptions { phase, ..Default::default() };
+    let opts = xmloom::schematron::SchematronOptions {
+        phase,
+        ..Default::default()
+    };
     if compile_only {
         let text = std::fs::read_to_string(&sch).map_err(|e| e.to_string())?;
-        let o = xmloom::schematron::SchematronOptions { base_uri: Some(xmloom::uri::path_to_uri(Path::new(&sch))), ..opts };
-        print!("{}", xmloom::schematron::schematron_to_xslt(&text, &o).map_err(|e| e.to_string())?);
+        let o = xmloom::schematron::SchematronOptions {
+            base_uri: Some(xmloom::uri::path_to_uri(Path::new(&sch))),
+            ..opts
+        };
+        print!(
+            "{}",
+            xmloom::schematron::schematron_to_xslt(&text, &o).map_err(|e| e.to_string())?
+        );
         return Ok(ExitCode::SUCCESS);
     }
-    let c = xmloom::schematron::compile_schematron_file(Path::new(&sch), &opts).map_err(|e| e.to_string())?;
+    let c = xmloom::schematron::compile_schematron_file(Path::new(&sch), &opts)
+        .map_err(|e| e.to_string())?;
     let src = src.ok_or("missing -s:DOCUMENT")?;
     let d = load_doc(&src)?;
     let r = xmloom::schematron::validate_with(&c.stylesheet, &d).map_err(|e| e.to_string())?;
     print!("{}", r.svrl_string());
-    Ok(if r.errors().next().is_some() { ExitCode::from(1) } else { ExitCode::SUCCESS })
+    Ok(if r.errors().next().is_some() {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 /// Validate many documents with one compiled rule set (.sch or pre-compiled .xsl/.xslt).
@@ -248,8 +293,13 @@ fn validate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let rules = rules.ok_or("missing --rules RULES.sch|RULES.xsl")?;
     let t0 = std::time::Instant::now();
     let ss = if rules.ends_with(".sch") {
-        let opts = xmloom::schematron::SchematronOptions { phase, ..Default::default() };
-        xmloom::schematron::compile_schematron_file(Path::new(&rules), &opts).map_err(|e| e.to_string())?.stylesheet
+        let opts = xmloom::schematron::SchematronOptions {
+            phase,
+            ..Default::default()
+        };
+        xmloom::schematron::compile_schematron_file(Path::new(&rules), &opts)
+            .map_err(|e| e.to_string())?
+            .stylesheet
     } else {
         compile_stylesheet_file(Path::new(&rules)).map_err(|e| e.to_string())?
     };
@@ -273,23 +323,45 @@ fn validate_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
         if let Some(dir) = &out_dir {
             std::fs::create_dir_all(dir).ok();
-            let name = Path::new(f).file_name().unwrap().to_string_lossy().to_string();
-            std::fs::write(dir.join(format!("{}.svrl", name)), r.svrl_string()).map_err(|e| e.to_string())?;
+            let name = Path::new(f)
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+            std::fs::write(dir.join(format!("{}.svrl", name)), r.svrl_string())
+                .map_err(|e| e.to_string())?;
         }
         match format.as_str() {
             "text" => {
                 if r.findings.is_empty() {
                     println!("{}: valid ({} rules fired)", f, r.fired_rules);
                 } else {
-                    println!("{}: {} error(s), {} other finding(s)", f, errs.len(), r.findings.len() - errs.len());
+                    println!(
+                        "{}: {} error(s), {} other finding(s)",
+                        f,
+                        errs.len(),
+                        r.findings.len() - errs.len()
+                    );
                     for x in &r.findings {
-                        println!("  [{}] {} {}\n      at {}", x.flag.clone().unwrap_or_else(|| "error".into()), x.id.clone().unwrap_or_default(), x.text, x.location);
+                        println!(
+                            "  [{}] {} {}\n      at {}",
+                            x.flag.clone().unwrap_or_else(|| "error".into()),
+                            x.id.clone().unwrap_or_default(),
+                            x.text,
+                            x.location
+                        );
                     }
                 }
             }
             "json" => {
                 let fs: Vec<String> = r.findings.iter().map(|x| format!("{{\"kind\":{:?},\"id\":{:?},\"flag\":{:?},\"location\":{:?},\"text\":{:?}}}", x.kind, x.id.clone().unwrap_or_default(), x.flag.clone().unwrap_or_default(), x.location, x.text)).collect();
-                json_items.push(format!("{{\"file\":{:?},\"valid\":{},\"fired_rules\":{},\"findings\":[{}]}}", f, errs.is_empty(), r.fired_rules, fs.join(",")));
+                json_items.push(format!(
+                    "{{\"file\":{:?},\"valid\":{},\"fired_rules\":{},\"findings\":[{}]}}",
+                    f,
+                    errs.is_empty(),
+                    r.fired_rules,
+                    fs.join(",")
+                ));
             }
             _ => {}
         }
@@ -297,6 +369,15 @@ fn validate_cmd(args: &[String]) -> Result<ExitCode, String> {
     if format == "json" {
         println!("[{}]", json_items.join(",\n"));
     }
-    eprintln!("compiled rules in {:.0} ms; validated {} document(s) in {:.0} ms", compile_ms, files.len(), t1.elapsed().as_secs_f64() * 1000.0);
-    Ok(if any_errors { ExitCode::from(1) } else { ExitCode::SUCCESS })
+    eprintln!(
+        "compiled rules in {:.0} ms; validated {} document(s) in {:.0} ms",
+        compile_ms,
+        files.len(),
+        t1.elapsed().as_secs_f64() * 1000.0
+    );
+    Ok(if any_errors {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
 }

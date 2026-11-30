@@ -35,7 +35,9 @@ pub struct Avt {
 
 impl Avt {
     pub fn lit(s: &str) -> Avt {
-        Avt { parts: vec![AvtPart::Lit(Rc::from(s))] }
+        Avt {
+            parts: vec![AvtPart::Lit(Rc::from(s))],
+        }
     }
     pub fn as_literal(&self) -> Option<&str> {
         match self.parts.as_slice() {
@@ -121,46 +123,192 @@ pub enum Instr {
     Text(Rc<str>),
     /// text value template: parts joined (each expression value space-separated)
     Tvt(Vec<AvtPart>),
-    ValueOf { select: Option<Expr>, body: Option<Body>, sep: Option<Avt> },
+    ValueOf {
+        select: Option<Expr>,
+        body: Option<Body>,
+        sep: Option<Avt>,
+    },
     Sequence(Expr),
     SequenceBody(Body),
-    Lre { name: QName, ns: Vec<(Rc<str>, Rc<str>)>, attrs: Vec<(QName, Avt)>, attr_sets: Vec<QName>, body: Body },
-    Element { name: Avt, ns: Option<Avt>, attr_sets: Vec<QName>, body: Body, ns_ctx: Rc<Vec<(String, String)>>, default_ns: Option<String>, inherit: bool },
-    Attribute { name: Avt, ns: Option<Avt>, select: Option<Expr>, body: Option<Body>, sep: Option<Avt>, ns_ctx: Rc<Vec<(String, String)>> },
-    Comment { select: Option<Expr>, body: Option<Body> },
-    PI { name: Avt, select: Option<Expr>, body: Option<Body> },
-    Namespace { name: Avt, select: Option<Expr>, body: Option<Body> },
-    Document { body: Body },
-    Copy { select: Option<Expr>, body: Body, copy_ns: bool, attr_sets: Vec<QName> },
-    CopyOf { select: Expr, copy_ns: bool },
-    ApplyTemplates { select: Option<Expr>, mode: ModeRef, sorts: Vec<SortKey>, params: Vec<WithParam> },
-    ApplyImports { params: Vec<WithParam> },
-    NextMatch { params: Vec<WithParam> },
-    CallTemplate { name: QName, params: Vec<WithParam> },
-    ForEach { select: Expr, sorts: Vec<SortKey>, body: Body },
-    ForEachGroup { select: Expr, kind: GroupKind, sorts: Vec<SortKey>, body: Body, collation: Option<Avt>, composite: bool },
-    If { test: Expr, body: Body },
-    Choose { whens: Vec<(Expr, Body)>, otherwise: Option<Body> },
-    Variable { slot: usize, value: VarValue },
-    Message { select: Option<Expr>, body: Body, terminate: Option<Avt>, code: Option<Avt> },
+    Lre {
+        name: QName,
+        ns: Vec<(Rc<str>, Rc<str>)>,
+        attrs: Vec<(QName, Avt)>,
+        attr_sets: Vec<QName>,
+        body: Body,
+    },
+    Element {
+        name: Avt,
+        ns: Option<Avt>,
+        attr_sets: Vec<QName>,
+        body: Body,
+        ns_ctx: Rc<Vec<(String, String)>>,
+        default_ns: Option<String>,
+        inherit: bool,
+    },
+    Attribute {
+        name: Avt,
+        ns: Option<Avt>,
+        select: Option<Expr>,
+        body: Option<Body>,
+        sep: Option<Avt>,
+        ns_ctx: Rc<Vec<(String, String)>>,
+    },
+    Comment {
+        select: Option<Expr>,
+        body: Option<Body>,
+    },
+    PI {
+        name: Avt,
+        select: Option<Expr>,
+        body: Option<Body>,
+    },
+    Namespace {
+        name: Avt,
+        select: Option<Expr>,
+        body: Option<Body>,
+    },
+    Document {
+        body: Body,
+    },
+    Copy {
+        select: Option<Expr>,
+        body: Body,
+        copy_ns: bool,
+        attr_sets: Vec<QName>,
+    },
+    CopyOf {
+        select: Expr,
+        copy_ns: bool,
+    },
+    ApplyTemplates {
+        select: Option<Expr>,
+        mode: ModeRef,
+        sorts: Vec<SortKey>,
+        params: Vec<WithParam>,
+    },
+    ApplyImports {
+        params: Vec<WithParam>,
+    },
+    NextMatch {
+        params: Vec<WithParam>,
+    },
+    CallTemplate {
+        name: QName,
+        params: Vec<WithParam>,
+    },
+    ForEach {
+        select: Expr,
+        sorts: Vec<SortKey>,
+        body: Body,
+    },
+    ForEachGroup {
+        select: Expr,
+        kind: GroupKind,
+        sorts: Vec<SortKey>,
+        body: Body,
+        collation: Option<Avt>,
+        composite: bool,
+    },
+    If {
+        test: Expr,
+        body: Body,
+    },
+    Choose {
+        whens: Vec<(Expr, Body)>,
+        otherwise: Option<Body>,
+    },
+    Variable {
+        slot: usize,
+        value: VarValue,
+    },
+    Message {
+        select: Option<Expr>,
+        body: Body,
+        terminate: Option<Avt>,
+        code: Option<Avt>,
+    },
     Number(Box<NumberSpec>),
-    AnalyzeString { select: Expr, regex: Avt, flags: Option<Avt>, matching: Option<Body>, non_matching: Option<Body> },
-    ResultDocument { href: Option<Avt>, format: Option<Avt>, props: Vec<(String, Avt)>, body: Body, ns_ctx: Rc<Vec<(String, String)>> },
-    Try { body: Body, catches: Vec<CatchClause>, rollback: bool },
-    Iterate { select: Expr, params: Vec<(usize, VarValue)>, body: Body, on_completion: Option<Body> },
-    NextIteration { params: Vec<(usize, VarValue)> },
-    Break { body: Body },
-    WherePopulated { body: Body },
-    OnEmpty { body: Body },
-    OnNonEmpty { body: Body },
-    Map { body: Body },
-    MapEntry { key: Expr, value: VarValue },
-    Evaluate { xpath: Expr, context_item: Option<Expr>, with_params: Vec<(QName, VarValue)>, params_map: Option<Expr>, ns_ctx: Rc<Vec<(String, String)>>, default_ns: Option<String>, base_uri: Option<String>, as_type: Option<SeqType>, ns_context_expr: Option<Expr> },
-    Assert { test: Expr, select: Option<Expr>, body: Body, code: Option<Avt> },
-    PerformSort { select: Option<Expr>, sorts: Vec<SortKey>, body: Body },
-    SourceDocument { href: Avt, body: Body },
-    Fork { body: Body },
-    Merge { sources: Vec<MergeSource>, action: Body },
+    AnalyzeString {
+        select: Expr,
+        regex: Avt,
+        flags: Option<Avt>,
+        matching: Option<Body>,
+        non_matching: Option<Body>,
+    },
+    ResultDocument {
+        href: Option<Avt>,
+        format: Option<Avt>,
+        props: Vec<(String, Avt)>,
+        body: Body,
+        ns_ctx: Rc<Vec<(String, String)>>,
+    },
+    Try {
+        body: Body,
+        catches: Vec<CatchClause>,
+        rollback: bool,
+    },
+    Iterate {
+        select: Expr,
+        params: Vec<(usize, VarValue)>,
+        body: Body,
+        on_completion: Option<Body>,
+    },
+    NextIteration {
+        params: Vec<(usize, VarValue)>,
+    },
+    Break {
+        body: Body,
+    },
+    WherePopulated {
+        body: Body,
+    },
+    OnEmpty {
+        body: Body,
+    },
+    OnNonEmpty {
+        body: Body,
+    },
+    Map {
+        body: Body,
+    },
+    MapEntry {
+        key: Expr,
+        value: VarValue,
+    },
+    Evaluate {
+        xpath: Expr,
+        context_item: Option<Expr>,
+        with_params: Vec<(QName, VarValue)>,
+        params_map: Option<Expr>,
+        ns_ctx: Rc<Vec<(String, String)>>,
+        default_ns: Option<String>,
+        base_uri: Option<String>,
+        as_type: Option<SeqType>,
+        ns_context_expr: Option<Expr>,
+    },
+    Assert {
+        test: Expr,
+        select: Option<Expr>,
+        body: Body,
+        code: Option<Avt>,
+    },
+    PerformSort {
+        select: Option<Expr>,
+        sorts: Vec<SortKey>,
+        body: Body,
+    },
+    SourceDocument {
+        href: Avt,
+        body: Body,
+    },
+    Fork {
+        body: Body,
+    },
+    Merge {
+        sources: Vec<MergeSource>,
+        action: Body,
+    },
     Error(String, String),
     Fallback,
 }

@@ -14,7 +14,11 @@ pub struct ParseError {
 
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "XML parse error at line {} column {}: {}", self.line, self.col, self.msg)
+        write!(
+            f,
+            "XML parse error at line {} column {}: {}",
+            self.line, self.col, self.msg
+        )
     }
 }
 
@@ -36,8 +40,14 @@ pub struct ParseOptions {
 #[derive(Clone)]
 enum Entity {
     Internal(String),
-    External { system: String, base: Option<String> },
-    Unparsed { system: String, public: Option<String> },
+    External {
+        system: String,
+        base: Option<String>,
+    },
+    Unparsed {
+        system: String,
+        public: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -58,19 +68,31 @@ pub fn decode_bytes(b: &[u8]) -> Result<String, String> {
         return String::from_utf8(b[3..].to_vec()).map_err(|e| e.to_string());
     }
     if b.starts_with(&[0xFF, 0xFE]) {
-        let u: Vec<u16> = b[2..].chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+        let u: Vec<u16> = b[2..]
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
         return String::from_utf16(&u).map_err(|e| e.to_string());
     }
     if b.starts_with(&[0xFE, 0xFF]) {
-        let u: Vec<u16> = b[2..].chunks(2).map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+        let u: Vec<u16> = b[2..]
+            .chunks(2)
+            .map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
         return String::from_utf16(&u).map_err(|e| e.to_string());
     }
     if b.starts_with(&[0x3C, 0x00, 0x3F, 0x00]) {
-        let u: Vec<u16> = b.chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+        let u: Vec<u16> = b
+            .chunks(2)
+            .map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
         return String::from_utf16(&u).map_err(|e| e.to_string());
     }
     if b.starts_with(&[0x00, 0x3C, 0x00, 0x3F]) {
-        let u: Vec<u16> = b.chunks(2).map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
+        let u: Vec<u16> = b
+            .chunks(2)
+            .map(|c| u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)]))
+            .collect();
         return String::from_utf16(&u).map_err(|e| e.to_string());
     }
     // look at encoding declaration
@@ -102,7 +124,8 @@ pub fn is_name_start(c: char) -> bool {
     matches!(c, ':' | 'A'..='Z' | '_' | 'a'..='z' | '\u{C0}'..='\u{D6}' | '\u{D8}'..='\u{F6}' | '\u{F8}'..='\u{2FF}' | '\u{370}'..='\u{37D}' | '\u{37F}'..='\u{1FFF}' | '\u{200C}'..='\u{200D}' | '\u{2070}'..='\u{218F}' | '\u{2C00}'..='\u{2FEF}' | '\u{3001}'..='\u{D7FF}' | '\u{F900}'..='\u{FDCF}' | '\u{FDF0}'..='\u{FFFD}' | '\u{10000}'..='\u{EFFFF}')
 }
 pub fn is_name_char(c: char) -> bool {
-    is_name_start(c) || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
+    is_name_start(c)
+        || matches!(c, '-' | '.' | '0'..='9' | '\u{B7}' | '\u{300}'..='\u{36F}' | '\u{203F}'..='\u{2040}')
 }
 pub fn is_ncname_start(c: char) -> bool {
     c != ':' && is_name_start(c)
@@ -133,9 +156,16 @@ pub fn is_qname(s: &str) -> bool {
 pub fn is_xml_char(c: char, xml11: bool) -> bool {
     let cp = c as u32;
     if xml11 {
-        return (0x1..=0xD7FF).contains(&cp) || (0xE000..=0xFFFD).contains(&cp) || (0x10000..=0x10FFFF).contains(&cp);
+        return (0x1..=0xD7FF).contains(&cp)
+            || (0xE000..=0xFFFD).contains(&cp)
+            || (0x10000..=0x10FFFF).contains(&cp);
     }
-    cp == 0x9 || cp == 0xA || cp == 0xD || (0x20..=0xD7FF).contains(&cp) || (0xE000..=0xFFFD).contains(&cp) || (0x10000..=0x10FFFF).contains(&cp)
+    cp == 0x9
+        || cp == 0xA
+        || cp == 0xD
+        || (0x20..=0xD7FF).contains(&cp)
+        || (0xE000..=0xFFFD).contains(&cp)
+        || (0x10000..=0x10FFFF).contains(&cp)
 }
 
 struct P<'a> {
@@ -164,9 +194,28 @@ fn normalize_newlines(s: &str) -> std::borrow::Cow<'_, str> {
 pub fn parse_document(text: &str, opts: &ParseOptions) -> Result<Rc<Document>, ParseError> {
     let norm = normalize_newlines(text);
     let mut b = TreeBuilder::new();
-    let dtd = Rc::new(std::cell::RefCell::new(Dtd { entities: HashMap::new(), pentities: HashMap::new(), attlists: HashMap::new() }));
-    let mut p = P { s: &norm, pos: 0, opts, dtd: dtd.clone(), b: &mut b, ns: Vec::new(), depth: 0, expansion: 0, entity_stack: vec![], in_external_entity: false };
-    let r = if opts.fragment { p.parse_fragment() } else { p.parse_doc() };
+    let dtd = Rc::new(std::cell::RefCell::new(Dtd {
+        entities: HashMap::new(),
+        pentities: HashMap::new(),
+        attlists: HashMap::new(),
+    }));
+    let mut p = P {
+        s: &norm,
+        pos: 0,
+        opts,
+        dtd: dtd.clone(),
+        b: &mut b,
+        ns: Vec::new(),
+        depth: 0,
+        expansion: 0,
+        entity_stack: vec![],
+        in_external_entity: false,
+    };
+    let r = if opts.fragment {
+        p.parse_fragment()
+    } else {
+        p.parse_doc()
+    };
     if let Err(msg) = r {
         let (line, col) = line_col(&norm, p.pos);
         return Err(ParseError { msg, line, col });
@@ -296,7 +345,9 @@ impl<'a> P<'a> {
         self.b.start_document();
         if self.starts("<?xml") && self.s[self.pos + 5..].starts_with(|c: char| c.is_whitespace()) {
             // text declaration
-            let end = self.s[self.pos..].find("?>").ok_or("unterminated text declaration")?;
+            let end = self.s[self.pos..]
+                .find("?>")
+                .ok_or("unterminated text declaration")?;
             self.pos += end + 2;
         }
         let r = self.content(true);
@@ -305,7 +356,9 @@ impl<'a> P<'a> {
         Ok(())
     }
     fn xml_decl(&mut self) -> R<()> {
-        let end = self.s[self.pos..].find("?>").ok_or("unterminated XML declaration")?;
+        let end = self.s[self.pos..]
+            .find("?>")
+            .ok_or("unterminated XML declaration")?;
         let decl = &self.s[self.pos..self.pos + end];
         if !decl.contains("version") {
             return Err("XML declaration lacks version".into());
@@ -327,7 +380,9 @@ impl<'a> P<'a> {
     }
     fn comment(&mut self) -> R<()> {
         self.pos += 4;
-        let end = self.s[self.pos..].find("-->").ok_or("unterminated comment")?;
+        let end = self.s[self.pos..]
+            .find("-->")
+            .ok_or("unterminated comment")?;
         let text = &self.s[self.pos..self.pos + end];
         if text.contains("--") || text.ends_with('-') {
             return Err("'--' not allowed in comment".into());
@@ -347,7 +402,9 @@ impl<'a> P<'a> {
             return Err("colon in PI target".into());
         }
         let ws = self.skip_ws();
-        let end = self.s[self.pos..].find("?>").ok_or("unterminated processing instruction")?;
+        let end = self.s[self.pos..]
+            .find("?>")
+            .ok_or("unterminated processing instruction")?;
         if !ws && end > 0 {
             return Err("missing space after PI target".into());
         }
@@ -385,7 +442,11 @@ impl<'a> P<'a> {
         if let Some(sys) = system {
             if self.opts.load_external {
                 if let Some(text) = self.load_external(&sys, self.opts.base_uri.as_deref()) {
-                    let base = self.opts.base_uri.as_deref().and_then(|b| crate::uri::resolve(&sys, b));
+                    let base = self
+                        .opts
+                        .base_uri
+                        .as_deref()
+                        .and_then(|b| crate::uri::resolve(&sys, b));
                     // internal subset takes precedence: only add undeclared
                     let saved_entities = self.dtd.borrow().entities.clone();
                     let saved_att = self.dtd.borrow().attlists.clone();
@@ -453,7 +514,9 @@ impl<'a> P<'a> {
                 break;
             }
             if q.eat("<!--") {
-                let e = q.s[q.pos..].find("-->").ok_or("unterminated comment in DTD")?;
+                let e = q.s[q.pos..]
+                    .find("-->")
+                    .ok_or("unterminated comment in DTD")?;
                 q.pos += e + 3;
             } else if q.eat("<?") {
                 let e = q.s[q.pos..].find("?>").ok_or("unterminated PI in DTD")?;
@@ -490,13 +553,20 @@ impl<'a> P<'a> {
                         let _n = q.name()?;
                         ent = Entity::Unparsed { system, public };
                     } else {
-                        ent = Entity::External { system, base: base.clone() };
+                        ent = Entity::External {
+                            system,
+                            base: base.clone(),
+                        };
                     }
                 }
                 q.ws();
                 q.expect(">")?;
                 let mut d = self.dtd.borrow_mut();
-                let map = if pe { &mut d.pentities } else { &mut d.entities };
+                let map = if pe {
+                    &mut d.pentities
+                } else {
+                    &mut d.entities
+                };
                 map.entry(name).or_insert(ent);
             } else if q.eat("<!ATTLIST") {
                 q.ws();
@@ -533,7 +603,11 @@ impl<'a> P<'a> {
                     let mut d = self.dtd.borrow_mut();
                     let list = d.attlists.entry(ename.clone()).or_default();
                     if !list.iter().any(|a| a.name == aname) {
-                        list.push(AttDef { name: aname, atype, default });
+                        list.push(AttDef {
+                            name: aname,
+                            atype,
+                            default,
+                        });
                     }
                 }
             } else if q.eat("<!") {
@@ -562,7 +636,8 @@ impl<'a> P<'a> {
                     Some(Entity::External { system, base: eb }) => {
                         if self.opts.load_external {
                             if let Some(t) = self.load_external(&system, eb.as_deref()) {
-                                let nb = eb.as_deref().and_then(|b| crate::uri::resolve(&system, b));
+                                let nb =
+                                    eb.as_deref().and_then(|b| crate::uri::resolve(&system, b));
                                 self.parse_dtd_decls(&t, nb)?;
                             }
                         }
@@ -585,14 +660,19 @@ impl<'a> P<'a> {
                 };
                 q.ws();
                 q.expect("[")?;
-                let e = q.s[q.pos..].find("]]>").ok_or("unterminated conditional section")?;
+                let e = q.s[q.pos..]
+                    .find("]]>")
+                    .ok_or("unterminated conditional section")?;
                 let body = q.s[q.pos..q.pos + e].to_string();
                 q.pos += e + 3;
                 if kw == "INCLUDE" {
                     self.parse_dtd_decls(&body, base.clone())?;
                 }
             } else {
-                return Err(format!("unexpected content in DTD near '{}'", &q.s[q.pos..(q.pos + 20).min(q.s.len())]));
+                return Err(format!(
+                    "unexpected content in DTD near '{}'",
+                    &q.s[q.pos..(q.pos + 20).min(q.s.len())]
+                ));
             }
         }
         Ok(())
@@ -604,7 +684,9 @@ impl<'a> P<'a> {
             out.push_str(&rest[..i]);
             let c = rest.as_bytes()[i];
             let after = &rest[i + 1..];
-            let e = after.find(';').ok_or("unterminated reference in entity value")?;
+            let e = after
+                .find(';')
+                .ok_or("unterminated reference in entity value")?;
             let name = &after[..e];
             if c == b'%' {
                 match self.dtd.borrow().pentities.get(name) {
@@ -612,7 +694,12 @@ impl<'a> P<'a> {
                     _ => {}
                 }
             } else if let Some(num) = name.strip_prefix('#') {
-                let cp = if let Some(h) = num.strip_prefix('x') { u32::from_str_radix(h, 16) } else { num.parse::<u32>() }.map_err(|_| "bad character reference")?;
+                let cp = if let Some(h) = num.strip_prefix('x') {
+                    u32::from_str_radix(h, 16)
+                } else {
+                    num.parse::<u32>()
+                }
+                .map_err(|_| "bad character reference")?;
                 let ch = char::from_u32(cp).ok_or("bad character reference")?;
                 if !is_xml_char(ch, self.opts.xml11) {
                     return Err("character reference to illegal character".into());
@@ -677,7 +764,10 @@ impl<'a> P<'a> {
         self.expect("</")?;
         let en = self.name()?;
         if en != qname {
-            return Err(format!("end tag '{}' does not match start tag '{}'", en, qname));
+            return Err(format!(
+                "end tag '{}' does not match start tag '{}'",
+                en, qname
+            ));
         }
         self.skip_ws();
         self.expect(">")?;
@@ -706,7 +796,12 @@ impl<'a> P<'a> {
                         chars.next();
                     }
                     if let Some(num) = name.strip_prefix('#') {
-                        let cp = if let Some(h) = num.strip_prefix('x') { u32::from_str_radix(h, 16) } else { num.parse::<u32>() }.map_err(|_| "bad character reference")?;
+                        let cp = if let Some(h) = num.strip_prefix('x') {
+                            u32::from_str_radix(h, 16)
+                        } else {
+                            num.parse::<u32>()
+                        }
+                        .map_err(|_| "bad character reference")?;
                         let ch = char::from_u32(cp).ok_or("bad character reference")?;
                         if !is_xml_char(ch, self.opts.xml11) {
                             return Err("character reference to illegal character".into());
@@ -731,7 +826,12 @@ impl<'a> P<'a> {
                                         self.attr_value_into(&v, out, depth + 1)?;
                                         self.entity_stack.pop();
                                     }
-                                    Some(_) => return Err(format!("external entity '{}' in attribute value", name)),
+                                    Some(_) => {
+                                        return Err(format!(
+                                            "external entity '{}' in attribute value",
+                                            name
+                                        ))
+                                    }
                                     None => return Err(format!("undeclared entity '{}'", name)),
                                 }
                             }
@@ -764,7 +864,11 @@ impl<'a> P<'a> {
             for (n, v) in attrs.iter_mut() {
                 if let Some(d) = defs.iter().find(|d| d.name == *n) {
                     if d.atype != "CDATA" {
-                        *v = v.split(' ').filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ");
+                        *v = v
+                            .split(' ')
+                            .filter(|x| !x.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" ");
                     }
                 }
             }
@@ -812,9 +916,19 @@ impl<'a> P<'a> {
                 return Err(format!("duplicate attribute '{}'", n));
             }
             seen.push(an.clone());
-            let atype = defs.as_ref().and_then(|d| d.iter().find(|d| d.name == n)).map(|d| d.atype.clone());
+            let atype = defs
+                .as_ref()
+                .and_then(|d| d.iter().find(|d| d.name == n))
+                .map(|d| d.atype.clone());
             let is_xml_id = an.is(XML_NS, "id");
-            let v = if is_xml_id { v.split(' ').filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" ") } else { v };
+            let v = if is_xml_id {
+                v.split(' ')
+                    .filter(|x| !x.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            } else {
+                v
+            };
             let idx = self.b.attribute(an, Rc::from(v)).map_err(|e| e.1)?;
             let is_id = is_xml_id || atype.as_deref() == Some("ID");
             let is_idrefs = matches!(atype.as_deref(), Some("IDREF") | Some("IDREFS"));
@@ -832,7 +946,9 @@ impl<'a> P<'a> {
                 if !is_ncname(p) || !is_ncname(l) {
                     return Err(format!("invalid QName '{}'", qname));
                 }
-                let u = self.lookup_ns(p).ok_or_else(|| format!("unbound namespace prefix '{}'", p))?;
+                let u = self
+                    .lookup_ns(p)
+                    .ok_or_else(|| format!("unbound namespace prefix '{}'", p))?;
                 Ok(QName::new(Some(p), Some(&u), l))
             }
             None => {
@@ -895,18 +1011,27 @@ impl<'a> P<'a> {
             }
             if self.starts("<![CDATA[") {
                 self.pos += 9;
-                let e = self.s[self.pos..].find("]]>").ok_or("unterminated CDATA section")?;
+                let e = self.s[self.pos..]
+                    .find("]]>")
+                    .ok_or("unterminated CDATA section")?;
                 text.push_str(&self.s[self.pos..self.pos + e]);
                 self.pos += e + 3;
                 continue;
             }
             if self.starts("&") {
                 self.pos += 1;
-                let e = self.s[self.pos..].find(';').ok_or("unterminated entity reference")?;
+                let e = self.s[self.pos..]
+                    .find(';')
+                    .ok_or("unterminated entity reference")?;
                 let name = self.s[self.pos..self.pos + e].to_string();
                 self.pos += e + 1;
                 if let Some(num) = name.strip_prefix('#') {
-                    let cp = if let Some(h) = num.strip_prefix('x') { u32::from_str_radix(h, 16) } else { num.parse::<u32>() }.map_err(|_| "bad character reference")?;
+                    let cp = if let Some(h) = num.strip_prefix('x') {
+                        u32::from_str_radix(h, 16)
+                    } else {
+                        num.parse::<u32>()
+                    }
+                    .map_err(|_| "bad character reference")?;
                     let ch = char::from_u32(cp).ok_or("bad character reference")?;
                     if !is_xml_char(ch, self.opts.xml11) {
                         return Err("character reference to illegal character".into());
@@ -930,10 +1055,17 @@ impl<'a> P<'a> {
                                 }
                                 match self.load_external(&system, base.as_deref()) {
                                     Some(t) => t,
-                                    None => return Err(format!("cannot load external entity '{}'", name)),
+                                    None => {
+                                        return Err(format!(
+                                            "cannot load external entity '{}'",
+                                            name
+                                        ))
+                                    }
                                 }
                             }
-                            Some(Entity::Unparsed { .. }) => return Err(format!("reference to unparsed entity '{}'", name)),
+                            Some(Entity::Unparsed { .. }) => {
+                                return Err(format!("reference to unparsed entity '{}'", name))
+                            }
                             None => return Err(format!("undeclared entity '{}'", name)),
                         };
                         if self.entity_stack.iter().any(|n| *n == name) {
@@ -994,7 +1126,8 @@ impl<'a> P<'a> {
         if text.is_empty() {
             return;
         }
-        if self.opts.strip_whitespace && text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r')) {
+        if self.opts.strip_whitespace && text.chars().all(|c| matches!(c, ' ' | '\t' | '\n' | '\r'))
+        {
             text.clear();
             return;
         }
@@ -1059,7 +1192,9 @@ impl<'a> DtdP<'a> {
         if q != '"' && q != '\'' {
             return Err("expected literal in DTD".into());
         }
-        let e = self.s[self.pos..].find(q).ok_or("unterminated literal in DTD")?;
+        let e = self.s[self.pos..]
+            .find(q)
+            .ok_or("unterminated literal in DTD")?;
         let v = self.s[self.pos..self.pos + e].to_string();
         self.pos += e + 1;
         Ok(v)
@@ -1068,5 +1203,11 @@ impl<'a> DtdP<'a> {
 
 /// Parse a string into a document using default (namespace-aware) options.
 pub fn parse_str(text: &str) -> Result<Rc<Document>, ParseError> {
-    parse_document(text, &ParseOptions { namespaces: true, ..Default::default() })
+    parse_document(
+        text,
+        &ParseOptions {
+            namespaces: true,
+            ..Default::default()
+        },
+    )
 }

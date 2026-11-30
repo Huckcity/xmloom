@@ -53,7 +53,13 @@ fn type_ok_element(t: &Option<QName>) -> bool {
 fn type_ok_attr(t: &Option<QName>) -> bool {
     match t {
         None => true,
-        Some(q) => q.ns_str() == super::atomic::XS && matches!(&*q.local, "untypedAtomic" | "anyAtomicType" | "anySimpleType" | "anyType"),
+        Some(q) => {
+            q.ns_str() == super::atomic::XS
+                && matches!(
+                    &*q.local,
+                    "untypedAtomic" | "anyAtomicType" | "anySimpleType" | "anyType"
+                )
+        }
     }
 }
 
@@ -88,10 +94,30 @@ impl KindTest {
                     }
                 }
             }
-            KindTest::Element(name, ty, _) => k == NodeKind::Element && name.as_ref().map(|t| t.matches(n.name_ref())).unwrap_or(true) && type_ok_element(ty),
-            KindTest::Attribute(name, ty) => k == NodeKind::Attribute && name.as_ref().map(|t| t.matches(n.name_ref())).unwrap_or(true) && type_ok_attr(ty),
+            KindTest::Element(name, ty, _) => {
+                k == NodeKind::Element
+                    && name
+                        .as_ref()
+                        .map(|t| t.matches(n.name_ref()))
+                        .unwrap_or(true)
+                    && type_ok_element(ty)
+            }
+            KindTest::Attribute(name, ty) => {
+                k == NodeKind::Attribute
+                    && name
+                        .as_ref()
+                        .map(|t| t.matches(n.name_ref()))
+                        .unwrap_or(true)
+                    && type_ok_attr(ty)
+            }
             KindTest::SchemaElement(_) | KindTest::SchemaAttribute(_) => false,
-            KindTest::PI(name) => k == NodeKind::PI && name.as_ref().map(|nm| *nm == n.local_name()).unwrap_or(true),
+            KindTest::PI(name) => {
+                k == NodeKind::PI
+                    && name
+                        .as_ref()
+                        .map(|nm| *nm == n.local_name())
+                        .unwrap_or(true)
+            }
             KindTest::Comment => k == NodeKind::Comment,
             KindTest::Text => k == NodeKind::Text,
             KindTest::Namespace => k == NodeKind::Namespace,
@@ -190,13 +216,22 @@ impl SeqType {
         SeqType { item, occ }
     }
     pub fn empty() -> SeqType {
-        SeqType { item: ItemType::Item, occ: Occ::Zero }
+        SeqType {
+            item: ItemType::Item,
+            occ: Occ::Zero,
+        }
     }
     pub fn any() -> SeqType {
-        SeqType { item: ItemType::Item, occ: Occ::Star }
+        SeqType {
+            item: ItemType::Item,
+            occ: Occ::Star,
+        }
     }
     pub fn atomic(t: AT, occ: Occ) -> SeqType {
-        SeqType { item: ItemType::Atomic(t), occ }
+        SeqType {
+            item: ItemType::Atomic(t),
+            occ,
+        }
     }
     pub fn is_any(&self) -> bool {
         self.item == ItemType::Item && self.occ == Occ::Star
@@ -218,7 +253,11 @@ impl SeqType {
             return "empty-sequence()".into();
         }
         let s = self.item.display();
-        let s = if matches!(self.item, ItemType::Function(_)) && self.occ != Occ::One { format!("({})", s) } else { s };
+        let s = if matches!(self.item, ItemType::Function(_)) && self.occ != Occ::One {
+            format!("({})", s)
+        } else {
+            s
+        };
         format!("{}{}", s, self.occ.suffix())
     }
 }
@@ -244,7 +283,11 @@ impl ItemType {
                         return false;
                     }
                     // contravariant params, covariant result
-                    ft.params.iter().zip(sig.params.iter()).all(|(req, have)| req.subtype_of(have)) && sig.ret.subtype_of(&ft.ret)
+                    ft.params
+                        .iter()
+                        .zip(sig.params.iter())
+                        .all(|(req, have)| req.subtype_of(have))
+                        && sig.ret.subtype_of(&ft.ret)
                 }
                 Item::Map(m) => {
                     if ft.params.len() != 1 {
@@ -273,7 +316,10 @@ impl ItemType {
             },
             ItemType::AnyMap => matches!(it, Item::Map(_)),
             ItemType::Map(k, v) => match it {
-                Item::Map(m) => m.entries.iter().all(|(key, val)| key.type_of().derives_from(*k) && v.matches(val)),
+                Item::Map(m) => m
+                    .entries
+                    .iter()
+                    .all(|(key, val)| key.type_of().derives_from(*k) && v.matches(val)),
                 _ => false,
             },
             ItemType::AnyArray => matches!(it, Item::Array(_)),
@@ -290,16 +336,49 @@ impl ItemType {
             (_, Item) => true,
             (Atomic(a), Atomic(b)) => a.derives_from(*b),
             (Kind(a), Kind(b)) => kind_subtype(a, b),
-            (Function(_) | AnyMap | Map(..) | AnyArray | Array(_) | AnyFunction, AnyFunction) => true,
-            (Function(a), Function(b)) => a.params.len() == b.params.len() && b.params.iter().zip(a.params.iter()).all(|(x, y)| x.subtype_of(y)) && a.ret.subtype_of(&b.ret),
+            (Function(_) | AnyMap | Map(..) | AnyArray | Array(_) | AnyFunction, AnyFunction) => {
+                true
+            }
+            (Function(a), Function(b)) => {
+                a.params.len() == b.params.len()
+                    && b.params
+                        .iter()
+                        .zip(a.params.iter())
+                        .all(|(x, y)| x.subtype_of(y))
+                    && a.ret.subtype_of(&b.ret)
+            }
             (Map(..), AnyMap) => true,
             (Map(k1, v1), Map(k2, v2)) => k1.derives_from(*k2) && v1.subtype_of(v2),
-            (AnyMap, Function(b)) => b.params.len() == 1 && SeqType::atomic(AT::AnyAtomic, Occ::One).subtype_of(&b.params[0]) && SeqType::any().subtype_of(&b.ret),
-            (Map(_, v), Function(b)) => b.params.len() == 1 && SeqType::atomic(AT::AnyAtomic, Occ::One).subtype_of(&b.params[0]) && SeqType { item: v.item.clone(), occ: if v.occ.allows_many() { Occ::Star } else { Occ::Opt } }.subtype_of(&b.ret),
+            (AnyMap, Function(b)) => {
+                b.params.len() == 1
+                    && SeqType::atomic(AT::AnyAtomic, Occ::One).subtype_of(&b.params[0])
+                    && SeqType::any().subtype_of(&b.ret)
+            }
+            (Map(_, v), Function(b)) => {
+                b.params.len() == 1
+                    && SeqType::atomic(AT::AnyAtomic, Occ::One).subtype_of(&b.params[0])
+                    && SeqType {
+                        item: v.item.clone(),
+                        occ: if v.occ.allows_many() {
+                            Occ::Star
+                        } else {
+                            Occ::Opt
+                        },
+                    }
+                    .subtype_of(&b.ret)
+            }
             (Array(_), AnyArray) => true,
             (Array(a), Array(b)) => a.subtype_of(b),
-            (AnyArray, Function(b)) => b.params.len() == 1 && SeqType::atomic(AT::Integer, Occ::One).subtype_of(&b.params[0]) && SeqType::any().subtype_of(&b.ret),
-            (Array(t), Function(b)) => b.params.len() == 1 && SeqType::atomic(AT::Integer, Occ::One).subtype_of(&b.params[0]) && t.subtype_of(&b.ret),
+            (AnyArray, Function(b)) => {
+                b.params.len() == 1
+                    && SeqType::atomic(AT::Integer, Occ::One).subtype_of(&b.params[0])
+                    && SeqType::any().subtype_of(&b.ret)
+            }
+            (Array(t), Function(b)) => {
+                b.params.len() == 1
+                    && SeqType::atomic(AT::Integer, Occ::One).subtype_of(&b.params[0])
+                    && t.subtype_of(&b.ret)
+            }
             (Choice(v), x) => v.iter().all(|t| t.subtype_of(x)),
             (x, Choice(v)) => v.iter().any(|t| x.subtype_of(t)),
             (a, b) => a == b,
@@ -312,12 +391,24 @@ impl ItemType {
             ItemType::Unknown(q) => q.lexical(),
             ItemType::Kind(k) => kind_display(k),
             ItemType::AnyFunction => "function(*)".into(),
-            ItemType::Function(f) => format!("function({}) as {}", f.params.iter().map(|p| p.display()).collect::<Vec<_>>().join(", "), f.ret.display()),
+            ItemType::Function(f) => format!(
+                "function({}) as {}",
+                f.params
+                    .iter()
+                    .map(|p| p.display())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                f.ret.display()
+            ),
             ItemType::AnyMap => "map(*)".into(),
             ItemType::Map(k, v) => format!("map(xs:{}, {})", k.local_name(), v.display()),
             ItemType::AnyArray => "array(*)".into(),
             ItemType::Array(t) => format!("array({})", t.display()),
-            ItemType::Choice(v) => v.iter().map(|t| t.display()).collect::<Vec<_>>().join(" | "),
+            ItemType::Choice(v) => v
+                .iter()
+                .map(|t| t.display())
+                .collect::<Vec<_>>()
+                .join(" | "),
         }
     }
 }
@@ -328,9 +419,15 @@ fn kind_subtype(a: &KindTest, b: &KindTest) -> bool {
         (_, AnyKind) => true,
         (Document(_), Document(None)) => true,
         (Element(..), Element(None, None, _)) => true,
-        (Element(n1, t1, _), Element(n2, t2, _)) => (n2.is_none() || n1 == n2 || matches!(n2, Some(NameTest::Any))) && (t2.is_none() || t1 == t2),
+        (Element(n1, t1, _), Element(n2, t2, _)) => {
+            (n2.is_none() || n1 == n2 || matches!(n2, Some(NameTest::Any)))
+                && (t2.is_none() || t1 == t2)
+        }
         (Attribute(..), Attribute(None, None)) => true,
-        (Attribute(n1, t1), Attribute(n2, t2)) => (n2.is_none() || n1 == n2 || matches!(n2, Some(NameTest::Any))) && (t2.is_none() || t1 == t2),
+        (Attribute(n1, t1), Attribute(n2, t2)) => {
+            (n2.is_none() || n1 == n2 || matches!(n2, Some(NameTest::Any)))
+                && (t2.is_none() || t1 == t2)
+        }
         (PI(_), PI(None)) => true,
         (x, y) => x == y,
     }

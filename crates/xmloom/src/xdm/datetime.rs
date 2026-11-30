@@ -78,14 +78,25 @@ pub fn civil_from_days(z: i64) -> (i64, u8, u8) {
 
 impl DT {
     pub fn zero() -> DT {
-        DT { year: 1972, month: 12, day: 31, hour: 0, minute: 0, sec: Decimal::ZERO, tz: None }
+        DT {
+            year: 1972,
+            month: 12,
+            day: 31,
+            hour: 0,
+            minute: 0,
+            sec: Decimal::ZERO,
+            tz: None,
+        }
     }
     /// seconds on the timeline (UTC), using the given implicit timezone if none
     pub fn timeline(&self, implicit_tz: i16) -> Decimal {
         let days = days_from_civil(self.year, self.month, self.day);
         let tz = self.tz.unwrap_or(implicit_tz) as i128;
-        let secs = (days as i128) * 86400 + self.hour as i128 * 3600 + self.minute as i128 * 60 - tz * 60;
-        Decimal::from_i128(secs).add(self.sec).unwrap_or(Decimal::ZERO)
+        let secs =
+            (days as i128) * 86400 + self.hour as i128 * 3600 + self.minute as i128 * 60 - tz * 60;
+        Decimal::from_i128(secs)
+            .add(self.sec)
+            .unwrap_or(Decimal::ZERO)
     }
     pub fn from_timeline(secs: Decimal, tz: Option<i16>) -> DT {
         let off = tz.unwrap_or(0) as i128 * 60;
@@ -99,7 +110,15 @@ impl DT {
         let hour = (rem / 3600) as u8;
         let minute = ((rem % 3600) / 60) as u8;
         let s = (rem % 60) as i128;
-        DT { year: y, month: m, day: d, hour, minute, sec: Decimal::from_i128(s).add(frac).unwrap_or(Decimal::ZERO), tz }
+        DT {
+            year: y,
+            month: m,
+            day: d,
+            hour,
+            minute,
+            sec: Decimal::from_i128(s).add(frac).unwrap_or(Decimal::ZERO),
+            tz,
+        }
     }
     pub fn compare(&self, o: &DT, implicit_tz: i16) -> Ordering {
         self.timeline(implicit_tz).cmp(&o.timeline(implicit_tz))
@@ -309,7 +328,16 @@ pub fn fmt_tz(tz: Option<i16>) -> String {
 pub fn format_dt(dt: &DT, kind: DtKind) -> String {
     let tz = fmt_tz(dt.tz);
     match kind {
-        DtKind::DateTime => format!("{}-{:02}-{:02}T{:02}:{:02}:{}{}", fmt_year(dt.year), dt.month, dt.day, dt.hour, dt.minute, fmt_sec(dt.sec), tz),
+        DtKind::DateTime => format!(
+            "{}-{:02}-{:02}T{:02}:{:02}:{}{}",
+            fmt_year(dt.year),
+            dt.month,
+            dt.day,
+            dt.hour,
+            dt.minute,
+            fmt_sec(dt.sec),
+            tz
+        ),
         DtKind::Date => format!("{}-{:02}-{:02}{}", fmt_year(dt.year), dt.month, dt.day, tz),
         DtKind::Time => format!("{:02}:{:02}:{}{}", dt.hour, dt.minute, fmt_sec(dt.sec), tz),
         DtKind::GYearMonth => format!("{}-{:02}{}", fmt_year(dt.year), dt.month, tz),
@@ -380,7 +408,10 @@ pub fn parse_duration(s: &str, kind: DurKind) -> Option<Duration> {
         let mut rest = t;
         let mut order = 0;
         while !rest.is_empty() {
-            let n = rest.bytes().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
+            let n = rest
+                .bytes()
+                .take_while(|b| b.is_ascii_digit() || *b == b'.')
+                .count();
             if n == 0 || n == rest.len() {
                 return None;
             }
@@ -501,7 +532,12 @@ pub fn add_duration(dt: &DT, d: &Duration) -> Option<DT> {
     let year = total_m.div_euclid(12);
     let month = (total_m.rem_euclid(12) + 1) as u8;
     let day = dt.day.min(days_in_month(year, month));
-    let base = DT { year, month, day, ..*dt };
+    let base = DT {
+        year,
+        month,
+        day,
+        ..*dt
+    };
     if d.secs.is_zero() {
         return Some(base);
     }
