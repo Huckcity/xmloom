@@ -115,3 +115,42 @@ fn backwards_compatible_mode() {
         r#"<r a="1a">1a|2|true</r>"#
     );
 }
+
+#[test]
+fn package_from_file() {
+    let dir = std::env::temp_dir().join(format!("xmloom-pkg-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let lib = dir.join("lib.xsl");
+    let main = dir.join("main.xsl");
+    std::fs::write(
+        &lib,
+        r#"<xsl:package name="urn:lib" package-version="2.1" version="3.0"
+             xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:l="urn:lib">
+             <xsl:function name="l:twice" visibility="public"><xsl:param name="x"/><xsl:sequence select="$x * 2"/></xsl:function>
+             <xsl:function name="l:hidden"><xsl:sequence select="0"/></xsl:function>
+           </xsl:package>"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &main,
+        r#"<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:l="urn:lib" exclude-result-prefixes="l">
+             <xsl:use-package name="urn:lib" package-version="2.*"/>
+             <xsl:output omit-xml-declaration="yes"/>
+             <xsl:template name="xsl:initial-template"><r><xsl:value-of select="l:twice(21)"/></r></xsl:template>
+           </xsl:stylesheet>"#,
+    )
+    .unwrap();
+    let pkg = xmloom::xslt::PackageSource::from_file(&lib).unwrap();
+    assert_eq!(pkg.name, "urn:lib");
+    assert_eq!(pkg.version, "2.1");
+    assert!(xmloom::xslt::compile_stylesheet_file(&main).is_err());
+    let ss = xmloom::xslt::compile_stylesheet_file_with(&main, vec![pkg]).unwrap();
+    let mut t = Transform::new(ss);
+    t.initial_template = Some(QName::new(
+        Some("xsl"),
+        Some("http://www.w3.org/1999/XSL/Transform"),
+        "initial-template",
+    ));
+    assert_eq!(t.run().unwrap().serialize().unwrap(), "<r>42</r>");
+    std::fs::remove_dir_all(&dir).ok();
+}

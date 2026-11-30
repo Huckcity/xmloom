@@ -39,17 +39,65 @@ fn serr<T>(code: &str, msg: impl Into<String>) -> XResult<T> {
     Err(XError::new(code, msg))
 }
 
-pub fn compile_stylesheet_file(path: &std::path::Path) -> XResult<Rc<Stylesheet>> {
+fn read_module(path: &std::path::Path) -> XResult<String> {
     let bytes = std::fs::read(path).map_err(|e| {
         XError::new(
             "XTSE0165",
             format!("Cannot read stylesheet {}: {}", path.display(), e),
         )
     })?;
-    let text = decode_bytes(&bytes).map_err(|e| XError::new("XTSE0165", e))?;
+    decode_bytes(&bytes).map_err(|e| XError::new("XTSE0165", e))
+}
+
+impl PackageSource {
+    /// Load a library package from a file, taking its name and
+    /// package-version from the xsl:package element.
+    pub fn from_file(path: &std::path::Path) -> XResult<PackageSource> {
+        let text = read_module(path)?;
+        let base_uri = crate::uri::path_to_uri(path);
+        let d = parse_document(
+            &text,
+            &ParseOptions {
+                namespaces: true,
+                base_uri: Some(base_uri.clone()),
+                ..Default::default()
+            },
+        )
+        .map_err(|e| XError::new("XTSE0165", format!("{}: {}", path.display(), e)))?;
+        let root = d
+            .root()
+            .children()
+            .find(|c| c.kind() == NodeKind::Element)
+            .ok_or_else(|| XError::new("XTSE0165", format!("{}: empty package", path.display())))?;
+        Ok(PackageSource {
+            name: root
+                .attr_value("name")
+                .map(|v| v.to_string())
+                .unwrap_or_default(),
+            version: root
+                .attr_value("package-version")
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "1".into()),
+            text,
+            base_uri: Some(base_uri),
+        })
+    }
+}
+
+pub fn compile_stylesheet_file(path: &std::path::Path) -> XResult<Rc<Stylesheet>> {
+    compile_stylesheet_file_with(path, vec![])
+}
+
+/// Compile a stylesheet file with library packages available to xsl:use-package.
+pub fn compile_stylesheet_file_with(
+    path: &std::path::Path,
+    packages: Vec<PackageSource>,
+) -> XResult<Rc<Stylesheet>> {
+    let text = read_module(path)?;
     let opts = CompileOptions {
         base_uri: Some(crate::uri::path_to_uri(path)),
         allow_file_access: true,
+        packages,
         ..Default::default()
     };
     compile_stylesheet(&text, &opts)

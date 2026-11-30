@@ -19,7 +19,10 @@ use pattern::Pattern;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-pub use compile::{compile_stylesheet, compile_stylesheet_file, CompileOptions};
+pub use compile::{
+    compile_stylesheet, compile_stylesheet_file, compile_stylesheet_file_with, CompileOptions,
+    PackageSource,
+};
 pub use exec::{Transform, TransformResult};
 
 #[derive(Clone, Debug)]

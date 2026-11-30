@@ -28,7 +28,9 @@ use xmloom::xml::tree::QName;
 use xmloom::xpath::eval::{Ctx, DynEnv};
 use xmloom::xpath::parser::StaticContext;
 use xmloom::xpath::XPath;
-use xmloom::xslt::{compile_stylesheet_file, Transform};
+use xmloom::xslt::{
+    compile_stylesheet_file, compile_stylesheet_file_with, PackageSource, Transform,
+};
 
 const USAGE: &str = "xmloom — XSLT 3.0, XPath 3.1 and Schematron
 
@@ -41,7 +43,8 @@ USAGE:
   xmloom --version
 
 Transform options follow Saxon's conventions: -s: source document, -xsl: stylesheet,
--o: output file (default stdout), -it initial template (default xsl:initial-template),
+-o: output file (default stdout), -lib: library packages for xsl:use-package
+(separate several with ';'), -it initial template (default xsl:initial-template),
 -im: initial mode, NAME=VALUE sets a string parameter, ?NAME=XPATH an XPath-valued one.
 Secondary result documents (xsl:result-document) are written relative to the output file.
 ";
@@ -102,8 +105,11 @@ fn transform_cmd(args: &[String]) -> Result<ExitCode, String> {
     let mut it: Option<String> = None;
     let mut im = None;
     let mut params: Vec<(String, String, bool)> = vec![];
+    let mut libs: Vec<String> = vec![];
     for a in args {
-        if let Some(v) = a.strip_prefix("-s:") {
+        if let Some(v) = a.strip_prefix("-lib:") {
+            libs.extend(v.split(';').filter(|x| !x.is_empty()).map(String::from));
+        } else if let Some(v) = a.strip_prefix("-s:") {
             source = Some(v.to_string());
         } else if let Some(v) = a.strip_prefix("-xsl:") {
             xsl = Some(v.to_string());
@@ -128,7 +134,11 @@ fn transform_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let xsl = xsl.ok_or("missing -xsl:STYLESHEET")?;
-    let ss = compile_stylesheet_file(Path::new(&xsl))
+    let packages = libs
+        .iter()
+        .map(|l| PackageSource::from_file(Path::new(l)).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let ss = compile_stylesheet_file_with(Path::new(&xsl), packages)
         .map_err(|e| format!("compiling {}: {}", xsl, e))?;
     let mut t = Transform::new(ss);
     if let Some(s) = &source {
