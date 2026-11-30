@@ -10,6 +10,8 @@ const RULESETS = {
   'en16931-cii': { kind: 'xslt', url: 'rules/EN16931-CII-validation.xslt', label: 'EN 16931 (CII)' },
   'peppol-ubl': { kind: 'sch', url: PEPPOL_BASE + 'PEPPOL-EN16931-UBL.sch', label: 'Peppol BIS Billing 3.0 (UBL)' },
   'peppol-cii': { kind: 'sch', url: PEPPOL_BASE + 'PEPPOL-EN16931-CII.sch', label: 'Peppol BIS Billing 3.0 (CII)' },
+  'xrechnung-ubl': { kind: 'sch', url: 'rules/XRechnung-UBL.sch', label: 'XRechnung 3.0 (KoSIT, UBL)' },
+  'xrechnung-cii': { kind: 'sch', url: 'rules/XRechnung-CII.sch', label: 'XRechnung 3.0 (KoSIT, CII)' },
 };
 
 async function ruleset(id) {

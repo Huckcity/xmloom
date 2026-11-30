@@ -15,3 +15,8 @@ with PySaxonProcessor(license=False) as p:
         out = pipe.transform_to_string(source_file=os.path.abspath(os.path.join(B, 'corpus/peppol/rules/sch/%s.sch' % name)))
         open(os.path.join(B, 'tools/peppol/%s.xsl' % name), 'w').write(out)
         print(name, len(out))
+    xr = os.path.join(B, 'corpus/xrechnung-schematron/src/validation/schematron')
+    for name, rel in [('XRechnung-UBL', 'ubl/XRechnung-UBL-validation.sch'), ('XRechnung-CII', 'cii/XRechnung-CII-validation.sch')]:
+        out = pipe.transform_to_string(source_file=os.path.abspath(os.path.join(xr, rel)))
+        open(os.path.join(B, 'tools/peppol/%s.xsl' % name), 'w').write(out)
+        print(name, len(out))

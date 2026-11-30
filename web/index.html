@@ -27,7 +27,7 @@
   <section class="hero wrap">
     <p class="kicker">XSLT 3.0 · XPath 3.1 · ISO Schematron · pure Rust</p>
     <h1>Validate EU e-invoices without Java.</h1>
-    <p class="lede">xmloom runs the official EN&nbsp;16931 and Peppol BIS validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>validation reports identical to Saxon’s on all 3,378 runs</strong> we judged (five rule sets). Your file never leaves this page.</p>
+    <p class="lede">xmloom runs the official EN&nbsp;16931, Peppol BIS and XRechnung validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>validation reports identical to Saxon’s on all 3,378 runs</strong> we judged (five rule sets). Your file never leaves this page.</p>
   </section>
 
   <section id="validate" class="panel wrap">
@@ -44,11 +44,13 @@
           <button data-sample="ubl-invalid.xml">UBL with errors</button>
           <button data-sample="ubl-creditnote.xml">UBL credit note</button>
           <button data-sample="cii-invoice.xml">CII invoice</button>
+          <button data-sample="xrechnung-ubl.xml" data-xr="1">XRechnung</button>
         </p>
         <fieldset class="rules">
           <legend>Rule sets</legend>
           <label><input type="checkbox" id="rs-en" checked> EN&nbsp;16931 (CEN, bundled)</label>
           <label><input type="checkbox" id="rs-peppol" checked> Peppol BIS Billing&nbsp;3.0 (fetched from OpenPEPPOL)</label>
+          <label><input type="checkbox" id="rs-xr"> XRechnung&nbsp;3.0 (KoSIT, bundled)</label>
         </fieldset>
       </div>
       <div class="result" id="result" aria-live="polite">
@@ -117,7 +119,7 @@ let report = xmloom::schematron::validate_with(&amp;ss, &amp;doc)?;</pre></div>
 </main>
 
 <footer class="wrap">
-  <p>xmloom <span id="ver"></span> · MIT licensed · EN 16931 validation artefacts © CEN, EUPL-1.2 · Peppol BIS rules © OpenPEPPOL, loaded from their repository · This page runs entirely in your browser.</p>
+  <p>xmloom <span id="ver"></span> · MIT licensed · EN 16931 validation artefacts © CEN, EUPL-1.2 · XRechnung rules © KoSIT, Apache-2.0 · Peppol BIS rules © OpenPEPPOL, loaded from their repository · This page runs entirely in your browser.</p>
 </footer>
 <script type="module" src="app.js"></script>
 </body>

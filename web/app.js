@@ -52,6 +52,7 @@ async function runValidation(xml, name) {
   const sets = [];
   if ($('#rs-en').checked) sets.push(syntax === 'cii' ? 'en16931-cii' : 'en16931-ubl');
   if ($('#rs-peppol').checked) sets.push(syntax === 'cii' ? 'peppol-cii' : 'peppol-ubl');
+  if ($('#rs-xr').checked) sets.push(syntax === 'cii' ? 'xrechnung-cii' : 'xrechnung-ubl');
   if (!sets.length) {
     res.innerHTML = `<div class="error-box">Choose at least one rule set.</div>`;
     return;
@@ -118,6 +119,7 @@ $('#file').addEventListener('change', async (e) => {
 });
 document.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', async () => {
   const name = b.dataset.sample;
+  if (b.dataset.xr) $('#rs-xr').checked = true;
   const xml = await (await fetch('samples/' + name)).text();
   runValidation(xml, name);
 }));

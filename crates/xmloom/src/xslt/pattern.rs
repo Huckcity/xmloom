@@ -94,6 +94,7 @@ fn validate_left(e: &Expr) -> XResult<()> {
             validate_left(a)?;
             validate_step(b)
         }
+        Expr::Union(..) | Expr::Intersect(..) | Expr::Except(..) => validate(e, true),
         _ => validate_step(e),
     }
 }
@@ -454,6 +455,44 @@ fn match_node(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
                 &NodeTest::Kind(KindTest::AnyKind),
                 preds,
             )
+        }
+        Expr::Filter(base, preds) if !matches!(**base, Expr::Var(_) | Expr::Global(_) | Expr::Call(..)) && preds.iter().all(|p| !uses_position(p)) => {
+            // predicates that turn out to be non-numeric at runtime are position-independent
+            if !match_node(ctx, base, n)? {
+                return Ok(false);
+            }
+            let saved = ctx.focus.replace(Focus { item: Item::Node(n.clone()), pos: 1, size: 1 });
+            let mut verdict = Some(true);
+            for p in preds {
+                match ctx.eval(p) {
+                    Ok(v) => {
+                        if v.len() == 1 && matches!(&v[0], Item::Atomic(a) if a.is_numeric()) {
+                            verdict = None;
+                            break;
+                        }
+                        match ebv_seq(&v) {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                verdict = Some(false);
+                                break;
+                            }
+                            Err(e) => {
+                                ctx.focus = saved;
+                                return Err(e);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        ctx.focus = saved;
+                        return Err(e);
+                    }
+                }
+            }
+            ctx.focus = saved;
+            match verdict {
+                Some(b) => Ok(b),
+                None => fallback(ctx, e, n),
+            }
         }
         Expr::Filter(base, preds) => {
             // e.g. (a|b)[1] or $x[1]: fallback to evaluation

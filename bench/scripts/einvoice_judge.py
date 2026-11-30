@@ -128,6 +128,21 @@ def main():
         ubl_docs = [d for d in suites[0][2]]
         suites.append(('CEN-EN16931-UBL-sch', os.path.join(ROOT, 'tools', 'peppol', 'CEN-EN16931-UBL.xsl'), ubl_docs, os.path.join(CORPUS, 'peppol', 'rules', 'sch', 'CEN-EN16931-UBL.sch')))
 
+    xrs = os.path.join(CORPUS, 'xrechnung-schematron')
+    if os.path.isdir(xrs):
+        for syn, dirs, pat, rel in [('UBL', ['ubl-inv', 'ubl-cn'], '_ubl.xml', 'ubl/XRechnung-UBL-validation.sch'), ('CII', ['cii'], '_uncefact.xml', 'cii/XRechnung-CII-validation.sch')]:
+            docs = []
+            for d in dirs:
+                dd = os.path.join(xrs, 'test', 'instances', d)
+                for f in sorted(os.listdir(dd)):
+                    if f.endswith('.xml'):
+                        docs.append({'file': os.path.join(dd, f), 'success': [], 'error': [], 'warning': [], 'source': 'xrechnung/%s/%s' % (d, f)})
+            ts = os.path.join(CORPUS, 'xrechnung-testsuite', 'src', 'test')
+            for root_, _, files in os.walk(ts):
+                for f in sorted(files):
+                    if f.endswith(pat):
+                        docs.append({'file': os.path.join(root_, f), 'success': [], 'error': [], 'warning': [], 'source': 'xrechnung-testsuite/' + f})
+            suites.append(('XRechnung-' + syn, os.path.join(ROOT, 'tools', 'peppol', 'XRechnung-%s.xsl' % syn), docs, os.path.join(xrs, 'src', 'validation', 'schematron', rel)))
     results = {'suites': []}
     with PySaxonProcessor(license=False) as proc:
         x30 = proc.new_xslt30_processor()
