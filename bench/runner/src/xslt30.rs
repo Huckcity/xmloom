@@ -116,6 +116,7 @@ fn dependency_skip(deps: &[NodeRef]) -> Option<String> {
             "feature" => matches!(
                 v.as_str(),
                 "higher_order_functions"
+                    | "backwards_compatibility"
                     | "XPath_3.1"
                     | "dtd"
                     | "namespace_axis"

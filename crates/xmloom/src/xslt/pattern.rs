@@ -456,12 +456,19 @@ fn match_node(ctx: &mut Ctx, e: &Expr, n: &NodeRef) -> XResult<bool> {
                 preds,
             )
         }
-        Expr::Filter(base, preds) if !matches!(**base, Expr::Var(_) | Expr::Global(_) | Expr::Call(..)) && preds.iter().all(|p| !uses_position(p)) => {
+        Expr::Filter(base, preds)
+            if !matches!(**base, Expr::Var(_) | Expr::Global(_) | Expr::Call(..))
+                && preds.iter().all(|p| !uses_position(p)) =>
+        {
             // predicates that turn out to be non-numeric at runtime are position-independent
             if !match_node(ctx, base, n)? {
                 return Ok(false);
             }
-            let saved = ctx.focus.replace(Focus { item: Item::Node(n.clone()), pos: 1, size: 1 });
+            let saved = ctx.focus.replace(Focus {
+                item: Item::Node(n.clone()),
+                pos: 1,
+                size: 1,
+            });
             let mut verdict = Some(true);
             for p in preds {
                 match ctx.eval(p) {

@@ -1691,14 +1691,19 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 None => builtin_rule(c, md, &item, &mode, &ps),
             }
         }
-        Instr::CallTemplate { name, params } => {
+        Instr::CallTemplate {
+            name,
+            params,
+            compat,
+        } => {
             let ss = ss_of(c)?;
             let t = *ss.named.get(name).ok_or_else(|| {
                 XError::new("XTSE0650", format!("No template named {}", name.lexical()))
             })?;
             let ps = eval_params(c, params)?;
             for (q, _, tunnel) in &ps {
-                if !tunnel
+                if !*compat
+                    && !tunnel
                     && !ss.templates[t]
                         .params
                         .iter()

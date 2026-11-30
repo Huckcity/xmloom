@@ -471,7 +471,87 @@ fn rng(_c: &Ctx, seed: u64) -> XResult<Seq> {
     Ok(vec![make(seed)])
 }
 
+fn compat_num(v: &[Item]) -> f64 {
+    match v.first() {
+        None => f64::NAN,
+        Some(Item::Atomic(Atomic::Boolean(b))) => *b as i32 as f64,
+        Some(Item::Atomic(a)) if a.is_numeric() => a.to_f64(),
+        Some(i) => match string_value(i) {
+            Ok(s) => parse_double(s.trim())
+                .filter(|_| !s.trim().is_empty() && !s.contains(['e', 'E']) && !s.contains("INF"))
+                .unwrap_or(f64::NAN),
+            Err(_) => f64::NAN,
+        },
+    }
+}
+
+fn compat_compare(op: &str, a: &[Item], b: &[Item]) -> XResult<bool> {
+    let ord = |x: f64, y: f64| -> bool {
+        match op {
+            "=" => x == y,
+            "!=" => x != y,
+            "<" => x < y,
+            "<=" => x <= y,
+            ">" => x > y,
+            _ => x >= y,
+        }
+    };
+    let is_bool = |v: &[Item]| v.len() == 1 && matches!(v[0], Item::Atomic(Atomic::Boolean(_)));
+    let is_num = |v: &[Item]| v.len() == 1 && matches!(&v[0], Item::Atomic(x) if x.is_numeric());
+    if is_bool(a) || is_bool(b) {
+        let x = ebv_seq(a)? as i32 as f64;
+        let y = ebv_seq(b)? as i32 as f64;
+        return Ok(ord(x, y));
+    }
+    let relational = !matches!(op, "=" | "!=");
+    let numeric = relational || is_num(a) || is_num(b);
+    for x in a {
+        for y in b {
+            if numeric {
+                if ord(
+                    compat_num(std::slice::from_ref(x)),
+                    compat_num(std::slice::from_ref(y)),
+                ) {
+                    return Ok(true);
+                }
+            } else {
+                let (sx, sy) = (string_value(x)?, string_value(y)?);
+                if (op == "=") == (sx == sy) {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
 pub fn register_internal(r: &mut Reg) {
+    r.f(
+        "Q{http://xmloom.dev/internal}unavailable-function($msg as xs:string) as item()*",
+        |_, a| Err(XError::new("XTDE1425", arg_str(a, 0).to_string())),
+    )
+    .raw = true;
+    r.f(
+        "Q{http://xmloom.dev/internal}compat-number($a as item()*) as xs:double",
+        |_, a| Ok(vec![Item::double(compat_num(&a[0]))]),
+    )
+    .raw = true;
+    r.f(
+        "Q{http://xmloom.dev/internal}compat-string($a as item()*) as xs:string",
+        |_, a| {
+            s(match a[0].first() {
+                Some(i) => string_value(i)?.to_string(),
+                None => String::new(),
+            })
+        },
+    )
+    .raw = true;
+    r.f(
+        "Q{http://xmloom.dev/internal}compat-first($a as item()*) as item()?",
+        |_, a| Ok(a[0].first().cloned().into_iter().collect()),
+    )
+    .raw = true;
+    r.f("Q{http://xmloom.dev/internal}compat-compare($op as xs:string, $a as item()*, $b as item()*) as xs:boolean", |_, a| b(compat_compare(&arg_str(a, 0), &a[1], &a[2])?)).raw = true;
     r.f(
         "Q{http://xmloom.dev/fn}location($n as node()?) as xs:string",
         |_, a| match a[0].first() {

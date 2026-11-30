@@ -183,6 +183,117 @@ const RESERVED_FN: &[&str] = &[
 
 /// Parse a complete XPath expression.
 pub fn parse_xpath(s: &str, sc: &StaticContext, scope: &mut VarScope) -> XResult<Expr> {
+    let e = parse_xpath_raw(s, sc, scope)?;
+    Ok(if sc.xpath1_compat {
+        compat_rewrite(e)
+    } else {
+        e
+    })
+}
+
+/// first item of a sequence (XPath 1.0 semantics)
+pub fn compat_first(e: Expr) -> Expr {
+    compat_call("compat-first", vec![e])
+}
+
+fn compat_call(name: &str, args: Vec<Expr>) -> Expr {
+    let q = QName::new(None, Some("http://xmloom.dev/internal"), name);
+    let b = lookup_builtin(&q, args.len()).expect("internal compat function");
+    Expr::Call(FnTarget::Builtin(b), args)
+}
+
+/// XPath 1.0 backwards-compatibility rewrite (XSLT version < 2.0).
+pub fn compat_rewrite(e: Expr) -> Expr {
+    use crate::xdm::compare::CmpOp;
+    let r = |x: Box<Expr>| Box::new(compat_rewrite(*x));
+    let num = |x: Box<Expr>| Box::new(compat_call("compat-number", vec![compat_rewrite(*x)]));
+    match e {
+        Expr::Arith(op, a, b) => Expr::Arith(op, num(a), num(b)),
+        Expr::Neg(a) => Expr::Neg(num(a)),
+        Expr::Plus(a) => Expr::Plus(num(a)),
+        Expr::GeneralComp(op, a, b) => {
+            let o = match op {
+                CmpOp::Eq => "=",
+                CmpOp::Ne => "!=",
+                CmpOp::Lt => "<",
+                CmpOp::Le => "<=",
+                CmpOp::Gt => ">",
+                CmpOp::Ge => ">=",
+            };
+            compat_call(
+                "compat-compare",
+                vec![
+                    Expr::Literal(Item::str(o)),
+                    compat_rewrite(*a),
+                    compat_rewrite(*b),
+                ],
+            )
+        }
+        Expr::Call(FnTarget::Builtin(bd), args) => {
+            let args = args
+                .into_iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    let a = compat_rewrite(a);
+                    if bd.raw || bd.name.ns_str() == "http://xmloom.dev/internal" {
+                        return a;
+                    }
+                    let pt = bd.param_type(i);
+                    match (&pt.item, pt.occ) {
+                        (ItemType::Kind(_), Occ::One | Occ::Opt) => {
+                            compat_call("compat-first", vec![a])
+                        }
+                        (ItemType::Atomic(t), Occ::One | Occ::Opt) => {
+                            if *t == AT::String {
+                                compat_call("compat-string", vec![a])
+                            } else if matches!(t, AT::Double | AT::Numeric) {
+                                compat_call("compat-number", vec![a])
+                            } else {
+                                compat_call("compat-first", vec![a])
+                            }
+                        }
+                        _ => a,
+                    }
+                })
+                .collect();
+            Expr::Call(FnTarget::Builtin(bd), args)
+        }
+        Expr::Call(t, args) => Expr::Call(t, args.into_iter().map(compat_rewrite).collect()),
+        Expr::Seq(v) => Expr::Seq(v.into_iter().map(compat_rewrite).collect()),
+        Expr::Concat(v) => Expr::Concat(v.into_iter().map(compat_rewrite).collect()),
+        Expr::Path(a, b) => Expr::Path(r(a), r(b)),
+        Expr::Step(ax, t, p) => Expr::Step(ax, t, p.into_iter().map(compat_rewrite).collect()),
+        Expr::Filter(b, p) => Expr::Filter(r(b), p.into_iter().map(compat_rewrite).collect()),
+        Expr::SimpleMap(a, b) => Expr::SimpleMap(r(a), r(b)),
+        Expr::Or(a, b) => Expr::Or(r(a), r(b)),
+        Expr::And(a, b) => Expr::And(r(a), r(b)),
+        Expr::ValueComp(o, a, b) => Expr::ValueComp(o, r(a), r(b)),
+        Expr::NodeComp(o, a, b) => Expr::NodeComp(o, r(a), r(b)),
+        Expr::Range(a, b) => Expr::Range(r(a), r(b)),
+        Expr::Union(a, b) => Expr::Union(r(a), r(b)),
+        Expr::Intersect(a, b) => Expr::Intersect(r(a), r(b)),
+        Expr::Except(a, b) => Expr::Except(r(a), r(b)),
+        Expr::If(c, t, f) => Expr::If(r(c), r(t), r(f)),
+        Expr::For(s, a, b) => Expr::For(s, r(a), r(b)),
+        Expr::Let(s, a, b) => Expr::Let(s, r(a), r(b)),
+        Expr::Quantified(q, binds, b) => Expr::Quantified(
+            q,
+            binds
+                .into_iter()
+                .map(|(s, x)| (s, compat_rewrite(x)))
+                .collect(),
+            r(b),
+        ),
+        Expr::InstanceOf(a, t) => Expr::InstanceOf(r(a), t),
+        Expr::Treat(a, t) => Expr::Treat(r(a), t),
+        Expr::Castable(a, t, o, n) => Expr::Castable(r(a), t, o, n),
+        Expr::Cast(a, t, o, n) => Expr::Cast(r(a), t, o, n),
+        Expr::WithBase(b, x) => Expr::WithBase(b, r(x)),
+        other => other,
+    }
+}
+
+fn parse_xpath_raw(s: &str, sc: &StaticContext, scope: &mut VarScope) -> XResult<Expr> {
     let mut p = Parser {
         s,
         pos: 0,
@@ -223,6 +334,11 @@ pub fn parse_xpath_until_brace(
     if p.peek() != Some('}') {
         return perr(format!("Expected '}}' at position {}", p.pos));
     }
+    let e = if sc.xpath1_compat {
+        compat_call("compat-string", vec![compat_rewrite(e)])
+    } else {
+        e
+    };
     Ok((e, p.pos))
 }
 
@@ -1844,6 +1960,32 @@ impl<'a> Parser<'a> {
         }
         let target = match self.lookup_fn(&q, arity)? {
             Some(t) => t,
+            None if self.sc.xslt
+                && self.sc.xpath1_compat
+                && !matches!(
+                    q.ns_str(),
+                    FN_NS
+                        | MATH_NS
+                        | MAP_NS
+                        | ARRAY_NS
+                        | XSL_NS
+                        | "http://www.w3.org/2001/XMLSchema"
+                        | ""
+                ) =>
+            {
+                let msg = format!("Function {}#{} is not available", q.lexical(), arity);
+                let mut argv: Vec<Expr> = vec![Expr::Literal(Item::string(msg))];
+                argv.extend(args.into_iter().map(|a| a.unwrap_or(Expr::Empty)));
+                let _ = argv.len();
+                return Ok(compat_call(
+                    "unavailable-function",
+                    vec![Expr::Literal(Item::string(format!(
+                        "Function {}#{} is not available",
+                        q.lexical(),
+                        arity
+                    )))],
+                ));
+            }
             None => {
                 return Err(XError::new(
                     "XPST0017",

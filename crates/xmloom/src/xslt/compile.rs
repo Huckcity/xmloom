@@ -1377,6 +1377,10 @@ impl<'a> Builder<'a> {
         sc.default_elem_ns = inherited_attr(e, "xpath-default-namespace").filter(|s| !s.is_empty());
         sc.default_collation = inherited_attr(e, "default-collation");
         sc.base_uri = e.base_uri();
+        sc.xpath1_compat = inherited_attr(e, "version")
+            .and_then(|v| v.parse::<f64>().ok())
+            .map(|v| v < 2.0)
+            .unwrap_or(false);
         let rc = Rc::new(sc.clone());
         self.sc_cache.insert(key, rc);
         sc
@@ -1913,6 +1917,11 @@ impl<'a> Builder<'a> {
                     return serr("XTSE0010", "xsl:sort must come first");
                 }
                 let select = self.expr_attr(&c, "select", base, scope)?;
+                let select = if self.sc_for(&c, base).xpath1_compat {
+                    select.map(crate::xpath::parser::compat_first)
+                } else {
+                    select
+                };
                 let has_body = c.children().any(|x| {
                     x.kind() == NodeKind::Element
                         || (x.kind() == NodeKind::Text && !x.value().trim().is_empty())
@@ -2173,6 +2182,11 @@ impl<'a> Builder<'a> {
                     None
                 };
                 let sep = self.avt(e, "separator", base, scope)?;
+                let select = if sc.xpath1_compat && sep.is_none() {
+                    select.map(crate::xpath::parser::compat_first)
+                } else {
+                    select
+                };
                 Instr::ValueOf { select, body, sep }
             }
             "sequence" => {
@@ -2367,6 +2381,7 @@ impl<'a> Builder<'a> {
                 Instr::CallTemplate {
                     name,
                     params: self.with_params(e, base, scope)?,
+                    compat: sc.xpath1_compat,
                 }
             }
             "for-each" => {
@@ -3035,9 +3050,9 @@ pub fn inherited_attr(e: &NodeRef, name: &str) -> Option<String> {
     while let Some(n) = cur {
         if n.kind() == NodeKind::Element {
             let v = if xsl_local(&n).is_some() {
-                n.attr_value(name)
+                get_attr(&n, name)
             } else {
-                n.attribute(XSL, name).map(|a| a.value())
+                n.attribute(XSL, name).map(|a| a.value().to_string())
             };
             if let Some(v) = v {
                 return Some(v.trim().to_string());

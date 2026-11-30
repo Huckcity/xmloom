@@ -105,3 +105,13 @@ fn static_errors() {
     assert_eq!(bad.err().unwrap().code_str(), "XTSE0090");
     let _ = Rc::new(0);
 }
+
+#[test]
+fn backwards_compatible_mode() {
+    let xsl = r#"<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:output omit-xml-declaration="yes"/>
+      <xsl:template match="/"><r a="{//i}"><xsl:value-of select="//i"/>|<xsl:value-of select="substring(//i, 1, 1) + 1"/>|<xsl:value-of select="//i = 'b'"/></r></xsl:template></xsl:stylesheet>"#;
+    assert_eq!(
+        run(xsl, Some("<x><i>1a</i><i>b</i></x>")),
+        r#"<r a="1a">1a|NaN|true</r>"#
+    );
+}

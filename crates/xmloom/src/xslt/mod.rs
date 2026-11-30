@@ -196,6 +196,7 @@ pub enum Instr {
     CallTemplate {
         name: QName,
         params: Vec<WithParam>,
+        compat: bool,
     },
     ForEach {
         select: Expr,
