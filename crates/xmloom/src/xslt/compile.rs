@@ -160,8 +160,9 @@ impl<'a> Builder<'a> {
     /// Process a module: returns its module index
     fn gather(&mut self, root: &NodeRef, uri: String) -> XResult<usize> {
         if self.stack.contains(&uri) && !uri.is_empty() {
-            return serr("XTSE0180", format!("Recursive inclusion of {}", uri));
+            return serr("XTSE0210", format!("Recursive import of {}", uri));
         }
+        super::syntax::check_module(root)?;
         self.stack.push(uri.clone());
         let module = self.modules.len();
         self.modules.push(uri.clone());

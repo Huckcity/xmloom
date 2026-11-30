@@ -1031,9 +1031,6 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                     }
                 }
             }
-            if s.is_empty() {
-                return Ok(());
-            }
             c.xs.out.text(&s)
         }
         Instr::ValueOf { select, body, sep } => {
@@ -1045,10 +1042,7 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 }
                 None => body_string(c, body.as_deref().unwrap_or(&[]), Some(sepv.as_deref().unwrap_or("")))?,
             };
-            if !c.xs.out.in_tree() || !s.is_empty() {
-                c.xs.out.text(&s)?;
-            }
-            Ok(())
+            c.xs.out.text(&s)
         }
         Instr::Sequence(e) => {
             let v = c.eval(e)?;

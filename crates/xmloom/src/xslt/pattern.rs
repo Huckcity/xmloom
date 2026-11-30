@@ -23,6 +23,7 @@ fn validate(e: &Expr, top: bool) -> XResult<()> {
             validate(b, true)
         }
         Expr::Root => Ok(()),
+        Expr::ContextItem if top => Ok(()),
         Expr::Path(a, b) => {
             validate_left(a)?;
             validate_step(b)
@@ -142,6 +143,7 @@ pub fn default_priority(e: &Expr) -> f64 {
                 1.0
             }
         }
+        Expr::ContextItem => -1.0,
         _ => 0.5,
     }
 }
@@ -243,6 +245,7 @@ fn node_test_ok(n: &NodeRef, axis: Axis, test: &NodeTest) -> bool {
 /// Does `item` match the pattern expression?
 pub fn matches(ctx: &mut Ctx, e: &Expr, item: &Item) -> XResult<bool> {
     match e {
+        Expr::ContextItem => Ok(true),
         Expr::Union(a, b) => Ok(matches(ctx, a, item)? || matches(ctx, b, item)?),
         Expr::Intersect(a, b) => Ok(matches(ctx, a, item)? && matches(ctx, b, item)?),
         Expr::Except(a, b) => Ok(matches(ctx, a, item)? && !matches(ctx, b, item)?),

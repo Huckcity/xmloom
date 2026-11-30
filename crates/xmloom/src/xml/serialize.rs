@@ -409,7 +409,13 @@ impl<'a> Serializer<'a> {
             self.out.push_str(&an.lexical());
             self.out.push_str("=\"");
             let is_uri = (html || xhtml_elem) && self.p.escape_uri_attributes && is_uri_attr(&name.local, &an.local);
-            let val = if is_uri { crate::uri::escape_html_uri(&v) } else { v.to_string() };
+            let val = if is_uri {
+                use unicode_normalization::UnicodeNormalization;
+                let nfc: String = v.nfc().collect();
+                crate::uri::escape_html_uri(&nfc)
+            } else {
+                v.to_string()
+            };
             let esc = self.escape_attr(&val, html);
             self.out.push_str(&esc);
             self.out.push('"');
@@ -547,6 +553,7 @@ impl<'a> Serializer<'a> {
                 '\t' => out.push_str("&#x9;"),
                 c if ascii && c as u32 > 127 => out.push_str(&format!("&#{};", c as u32)),
                 c if (c as u32) < 0x20 => out.push_str(&format!("&#x{:X};", c as u32)),
+                '\u{7F}'..='\u{9F}' | '\u{2028}' if !html => out.push_str(&format!("&#x{:X};", c as u32)),
                 c => out.push(c),
             }
         }

@@ -6,6 +6,7 @@ pub mod functions;
 pub mod number;
 pub mod output;
 pub mod pattern;
+pub mod syntax;
 
 use crate::xdm::atomic::AT;
 use crate::xdm::types::SeqType;
