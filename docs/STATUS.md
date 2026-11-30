@@ -42,7 +42,9 @@ bench/.venv/bin/python bench/scripts/report.py           # README tables
   release.yml (5 binaries, wheels, npm tarball on v* tags), pages.yml.
 
 ## Publishing
-- Repo is local only. Public push, v0.1.0 tag, Pages, PyPI/npm/crates.io wait for approval.
+- Public at github.com/Huckcity/xmloom; v0.1.0 released (5 binaries, 4 wheels, npm tarball);
+  demo live at huckcity.github.io/xmloom (Pages workflow on push to main).
+- Not on PyPI, npm or crates.io: needs registry tokens.
 
 ## Next
 - Package static checks (XTSE3010/3025/3070 …) — the declarations area is 75.6 %.
