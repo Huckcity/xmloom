@@ -143,6 +143,12 @@ that are specific to XSLT 2.0 behaviour are also not applicable.
 ### Command line
 
 ```console
+# turnkey e-invoice validation: detects UBL/CII, fetches the official rules on first use
+# (pinned to the exact versions judged above) and caches them in ~/.cache/xmloom/rules
+xmloom einvoice --profile peppol invoice.xml          # EN 16931 + Peppol BIS 3
+xmloom einvoice --profile xrechnung --format json *.xml   # EN 16931 + XRechnung 3.0
+xmloom einvoice --fetch-only --profile xrechnung      # pre-fetch for offline use (--offline)
+
 # XSLT 3.0, with Saxon-compatible flags
 xmloom -s:input.xml -xsl:style.xsl -o:out.html param=value ?xpathParam=3
 xmloom -xsl:style.xsl -it            # start at xsl:initial-template

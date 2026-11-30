@@ -36,7 +36,8 @@ USAGE:
   xmloom -s:SOURCE -xsl:STYLESHEET [-o:OUTPUT] [-it[:NAME]] [-im:MODE] [NAME=VALUE ...] [?NAME=XPATH ...]
   xmloom xpath [-s:SOURCE] EXPRESSION
   xmloom schematron -sch:RULES.sch -s:DOCUMENT [-phase:PHASE] [--svrl] [--compile-only]
-  xmloom validate [--rules NAME] INVOICE.xml ...     (built-in e-invoicing rule sets)
+  xmloom validate --rules RULES.sch|RULES.xsl FILE.xml ...   (batch validation)
+  xmloom einvoice [--profile en16931|peppol|xrechnung] [--format text|json] INVOICE.xml ...
   xmloom --version
 
 Transform options follow Saxon's conventions: -s: source document, -xsl: stylesheet,
@@ -88,6 +89,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         "xpath" => return xpath_cmd(&args[1..]),
         "schematron" => return schematron_cmd(&args[1..]),
         "validate" => return validate_cmd(&args[1..]),
+        "einvoice" => return einvoice_cmd(&args[1..]),
         _ => {}
     }
     transform_cmd(&args)
@@ -394,6 +396,279 @@ fn validate_cmd(args: &[String]) -> Result<ExitCode, String> {
         files.len(),
         t1.elapsed().as_secs_f64() * 1000.0
     );
+    Ok(if any_errors {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+// ---------------------------------------------------------------------------
+// einvoice: turnkey EN 16931 / Peppol BIS / XRechnung validation with official rules
+
+const EN16931_SHA: &str = "b17b2695e5e3e021945c38658326b78a76f80f84";
+const PEPPOL_SHA: &str = "38d693d71d28d813781323a6ca97324edcc4d239";
+const XRECHNUNG_SHA: &str = "7e3ddbe224674427fd174a8406635708b0d50ed1";
+
+struct RuleSource {
+    id: &'static str,
+    label: &'static str,
+    repo: &'static str,
+    sha: &'static str,
+    /// main file plus any files it includes (paths relative to the repository)
+    files: &'static [&'static str],
+}
+
+const SOURCES: &[RuleSource] = &[
+    RuleSource {
+        id: "en16931-ubl",
+        label: "EN 16931 (CEN, UBL)",
+        repo: "ConnectingEurope/eInvoicing-EN16931",
+        sha: EN16931_SHA,
+        files: &["ubl/xslt/EN16931-UBL-validation.xslt"],
+    },
+    RuleSource {
+        id: "en16931-cii",
+        label: "EN 16931 (CEN, CII)",
+        repo: "ConnectingEurope/eInvoicing-EN16931",
+        sha: EN16931_SHA,
+        files: &["cii/xslt/EN16931-CII-validation.xslt"],
+    },
+    RuleSource {
+        id: "peppol-ubl",
+        label: "Peppol BIS Billing 3.0 (UBL)",
+        repo: "OpenPEPPOL/peppol-bis-invoice-3",
+        sha: PEPPOL_SHA,
+        files: &["rules/sch/PEPPOL-EN16931-UBL.sch"],
+    },
+    RuleSource {
+        id: "peppol-cii",
+        label: "Peppol BIS Billing 3.0 (CII)",
+        repo: "OpenPEPPOL/peppol-bis-invoice-3",
+        sha: PEPPOL_SHA,
+        files: &["rules/sch/PEPPOL-EN16931-CII.sch"],
+    },
+    RuleSource {
+        id: "xrechnung-ubl",
+        label: "XRechnung 3.0 (KoSIT, UBL)",
+        repo: "itplr-kosit/xrechnung-schematron",
+        sha: XRECHNUNG_SHA,
+        files: &[
+            "src/validation/schematron/ubl/XRechnung-UBL-validation.sch",
+            "src/validation/schematron/common.sch",
+        ],
+    },
+    RuleSource {
+        id: "xrechnung-cii",
+        label: "XRechnung 3.0 (KoSIT, CII)",
+        repo: "itplr-kosit/xrechnung-schematron",
+        sha: XRECHNUNG_SHA,
+        files: &[
+            "src/validation/schematron/cii/XRechnung-CII-validation.sch",
+            "src/validation/schematron/common.sch",
+        ],
+    },
+];
+
+fn cache_dir() -> PathBuf {
+    if let Ok(d) = std::env::var("XMLOOM_RULES_DIR") {
+        return PathBuf::from(d);
+    }
+    let base = std::env::var("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|_| std::env::var("LOCALAPPDATA").map(PathBuf::from))
+        .or_else(|_| std::env::var("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(|_| PathBuf::from("."));
+    base.join("xmloom").join("rules")
+}
+
+/// Ensure a rule source is present locally; returns the path of its main file.
+fn fetch_rules(src: &RuleSource, offline: bool) -> Result<PathBuf, String> {
+    let root = cache_dir().join(format!("{}@{}", src.repo.replace('/', "_"), &src.sha[..12]));
+    for f in src.files {
+        let p = root.join(f);
+        if p.exists() {
+            continue;
+        }
+        if offline {
+            return Err(format!(
+                "{} rules are not cached ({}); run once without --offline",
+                src.label,
+                p.display()
+            ));
+        }
+        let url = format!(
+            "https://raw.githubusercontent.com/{}/{}/{}",
+            src.repo, src.sha, f
+        );
+        eprintln!("fetching {}", url);
+        let body = ureq::get(&url)
+            .call()
+            .map_err(|e| format!("downloading {}: {}", url, e))?
+            .into_string()
+            .map_err(|e| e.to_string())?;
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&p, body).map_err(|e| e.to_string())?;
+    }
+    Ok(root.join(src.files[0]))
+}
+
+fn einvoice_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let mut profile = "en16931".to_string();
+    let mut format = "text".to_string();
+    let mut offline = false;
+    let mut files = vec![];
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--profile" => {
+                profile = args.get(i + 1).cloned().unwrap_or_default();
+                i += 1;
+            }
+            "--format" => {
+                format = args.get(i + 1).cloned().unwrap_or_default();
+                i += 1;
+            }
+            "--offline" => offline = true,
+            "--fetch-only" => files.push(String::from("--fetch-only")),
+            a => files.push(a.to_string()),
+        }
+        i += 1;
+    }
+    let sets_for = |syntax: &str| -> Result<Vec<&'static RuleSource>, String> {
+        let mut ids = vec![format!("en16931-{}", syntax)];
+        match profile.as_str() {
+            "en16931" => {}
+            "peppol" => ids.push(format!("peppol-{}", syntax)),
+            "xrechnung" => ids.push(format!("xrechnung-{}", syntax)),
+            other => {
+                return Err(format!(
+                    "unknown profile '{}' (use en16931, peppol or xrechnung)",
+                    other
+                ))
+            }
+        }
+        Ok(ids
+            .iter()
+            .map(|id| SOURCES.iter().find(|s| s.id == id).unwrap())
+            .collect())
+    };
+    if files.iter().any(|f| f == "--fetch-only") {
+        for syn in ["ubl", "cii"] {
+            for s in sets_for(syn)? {
+                fetch_rules(s, false)?;
+            }
+        }
+        eprintln!("rules cached in {}", cache_dir().display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    if files.is_empty() {
+        return Err("no invoice files given".into());
+    }
+    let mut compiled: std::collections::HashMap<
+        &'static str,
+        std::rc::Rc<xmloom::xslt::Stylesheet>,
+    > = std::collections::HashMap::new();
+    let mut any_errors = false;
+    let mut json = vec![];
+    for f in &files {
+        let d = load_doc(f)?;
+        let root = d
+            .root()
+            .children()
+            .find(|c| c.kind() == xmloom::xml::tree::NodeKind::Element)
+            .ok_or_else(|| format!("{}: empty document", f))?;
+        let q = root.name().unwrap();
+        let syntax = match (&*q.local, q.ns_str()) {
+            ("Invoice", "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2")
+            | ("CreditNote", "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2") => "ubl",
+            (
+                "CrossIndustryInvoice",
+                "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
+            ) => "cii",
+            _ => {
+                return Err(format!(
+                    "{}: not a UBL Invoice/CreditNote or CII CrossIndustryInvoice ({})",
+                    f,
+                    q.eqname()
+                ))
+            }
+        };
+        let mut per_set = vec![];
+        let mut errors = 0;
+        let mut others = 0;
+        for src in sets_for(syntax)? {
+            let ss = match compiled.get(src.id) {
+                Some(s) => s.clone(),
+                None => {
+                    let path = fetch_rules(src, offline)?;
+                    let ss = if path.extension().map(|e| e == "sch").unwrap_or(false) {
+                        xmloom::schematron::compile_schematron_file(&path, &Default::default())
+                            .map_err(|e| e.to_string())?
+                            .stylesheet
+                    } else {
+                        compile_stylesheet_file(&path).map_err(|e| e.to_string())?
+                    };
+                    compiled.insert(src.id, ss.clone());
+                    ss
+                }
+            };
+            let r =
+                xmloom::schematron::validate_with(&ss, &d).map_err(|e| format!("{}: {}", f, e))?;
+            let e = r.errors().count();
+            errors += e;
+            others += r.findings.len() - e;
+            per_set.push((src, r));
+        }
+        if errors > 0 {
+            any_errors = true;
+        }
+        if format == "json" {
+            let sets: Vec<String> = per_set
+                .iter()
+                .map(|(src, r)| {
+                    let fs: Vec<String> = r.findings.iter().map(|x| format!("{{\"kind\":{:?},\"id\":{:?},\"flag\":{:?},\"location\":{:?},\"text\":{:?}}}", x.kind, x.id.clone().unwrap_or_default(), x.flag.clone().unwrap_or_default(), x.location, x.text)).collect();
+                    format!("{{\"ruleset\":{:?},\"findings\":[{}]}}", src.id, fs.join(","))
+                })
+                .collect();
+            json.push(format!(
+                "{{\"file\":{:?},\"syntax\":{:?},\"valid\":{},\"errors\":{},\"rulesets\":[{}]}}",
+                f,
+                syntax,
+                errors == 0,
+                errors,
+                sets.join(",")
+            ));
+        } else {
+            println!(
+                "{}: {} ({}) — {} error(s), {} warning/info",
+                f,
+                if errors == 0 { "VALID" } else { "INVALID" },
+                syntax.to_uppercase(),
+                errors,
+                others
+            );
+            for (src, r) in &per_set {
+                if r.findings.is_empty() {
+                    continue;
+                }
+                println!("  {}", src.label);
+                for x in &r.findings {
+                    println!(
+                        "    [{}] {} {}",
+                        x.flag.clone().unwrap_or_else(|| "error".into()),
+                        x.id.clone().unwrap_or_default(),
+                        x.text
+                    );
+                }
+            }
+        }
+    }
+    if format == "json" {
+        println!("[{}]", json.join(",\n"));
+    }
     Ok(if any_errors {
         ExitCode::from(1)
     } else {
