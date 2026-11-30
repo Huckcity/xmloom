@@ -44,6 +44,7 @@ pub struct XsltState {
     pub in_function: usize,
     pub temp_output: usize,
     pub base_output_uri: Option<String>,
+    pub current_output_uri: Option<String>,
     pub fn_cache: HashMap<(usize, Vec<String>), Seq>,
     pub keys_building: Vec<QName>,
     pub merge_group: Option<Rc<HashMap<String, Seq>>>,
@@ -95,10 +96,18 @@ impl TransformResult {
         if !self.ser.method_explicit && self.ser.method == crate::xml::serialize::Method::Xml {
             // default output method depends on the first element of the result
             if let Some(Item::Node(d)) = self.principal.first() {
-                let first = if d.kind() == NodeKind::Document { d.children().find(|c| matches!(c.kind(), NodeKind::Element | NodeKind::Text)) } else { None };
+                let first = if d.kind() == NodeKind::Document {
+                    d.children()
+                        .find(|c| matches!(c.kind(), NodeKind::Element | NodeKind::Text))
+                } else {
+                    None
+                };
                 if let Some(e) = first.filter(|e| e.kind() == NodeKind::Element) {
                     let q = e.name().unwrap();
-                    let preceding_text = d.children().take_while(|c| c != &e).any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty());
+                    let preceding_text = d
+                        .children()
+                        .take_while(|c| c != &e)
+                        .any(|c| c.kind() == NodeKind::Text && !c.value().trim().is_empty());
                     if q.local.eq_ignore_ascii_case("html") && !preceding_text {
                         let mut sp = self.ser.clone();
                         if q.ns.is_none() {
@@ -162,6 +171,7 @@ impl Transform {
             ctx.xs.params.insert(q, v);
         }
         ctx.xs.base_output_uri = self.base_output_uri.clone();
+        ctx.xs.current_output_uri = self.base_output_uri.clone();
         // source with whitespace stripping
         let source = match self.source {
             Some(Item::Node(n)) => {
@@ -2004,6 +2014,7 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 crate::xml::serialize::Method::Json | crate::xml::serialize::Method::Adaptive
             );
             let saved_frames = std::mem::take(&mut c.xs.out.frames);
+            let saved_cur_uri = c.xs.current_output_uri.replace(abs.clone());
             if build {
                 c.xs.out.push_document();
             } else {
@@ -2016,6 +2027,7 @@ fn exec(c: &mut Ctx, ins: &Instr) -> XResult<()> {
                 c.xs.out.pop_seq()
             };
             c.xs.out.frames = saved_frames;
+            c.xs.current_output_uri = saved_cur_uri;
             r?;
             if h.is_empty() {
                 if c.xs.result_docs.iter().any(|(u, _, _)| u.is_empty()) {

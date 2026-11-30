@@ -60,7 +60,13 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
             )),
             "decimal-format" => {
                 let name = attr(&c, "name").map(|n| match n.find(':') {
-                    Some(i) if !n.starts_with("Q{") => format!("Q{{{}}}{}", c.lookup_prefix(&n[..i]).map(|u| u.to_string()).unwrap_or_default(), &n[i + 1..]),
+                    Some(i) if !n.starts_with("Q{") => format!(
+                        "Q{{{}}}{}",
+                        c.lookup_prefix(&n[..i])
+                            .map(|u| u.to_string())
+                            .unwrap_or_default(),
+                        &n[i + 1..]
+                    ),
                     _ => n,
                 });
                 let props = c

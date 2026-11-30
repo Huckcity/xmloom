@@ -370,8 +370,11 @@ pub fn register(r: &mut Reg) {
     })
     .xslt_only = true;
     r.f("fn:current-output-uri() as xs:anyURI?", |c, _| {
+        if c.xs.in_function > 0 || c.xs.temp_output > 0 {
+            return none();
+        }
         Ok(c.xs
-            .base_output_uri
+            .current_output_uri
             .clone()
             .map(|u| Item::Atomic(Atomic::AnyURI(Rc::from(u.as_str()))))
             .into_iter()

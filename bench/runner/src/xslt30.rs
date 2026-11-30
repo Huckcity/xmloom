@@ -483,8 +483,12 @@ fn execute(test: &NodeRef, dir: &Path, env: &Env) -> XResult<Outcome> {
     }
     t.env = Some(denv);
     t.source = source.clone();
+    let tname = test
+        .parent()
+        .and_then(|p| attr(&p, "name"))
+        .unwrap_or_else(|| "out".into());
     t.base_output_uri = Some(xmloom::uri::path_to_uri(
-        &dir.join("results").join("out.xml"),
+        &dir.join("results").join(format!("{}.xml", tname)),
     ));
     let mut raw_result = false;
     for c in children(test) {

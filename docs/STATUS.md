@@ -23,12 +23,24 @@ cargo build --release
 cd bench && .venv/bin/python scripts/einvoice_judge.py   # vs Saxon-HE 13.1
 ```
 
-## Numbers (latest full runs)
-- QT3 (XPath 3.1): 21,530 / 21,855 = 98.5 %
-- XSLT 3.0 suite: 6,527 / 7,722 = 84.5 % (streaming, schema-aware, packages excluded as n/a)
-- E-invoicing vs Saxon-HE: EN16931-UBL 1150/1150, EN16931-CII 24/24, Peppol-UBL 688/688
-  SVRL identical (failed asserts with locations); xmloom batch time ≤ Saxon.
+## Numbers (final runs of this build)
+- QT3 (XPath 3.1): 21,555 / 21,855 = 98.6 %
+- XSLT 3.0 suite: 6,849 / 7,721 = 88.7 % (streaming, schema-aware, packages, XPath 1.0 compat = n/a)
+- E-invoicing vs Saxon-HE 13.1 (bench/scripts/einvoice_judge.py): 3,378 / 3,378 SVRL identical
+  (EN16931 UBL 1150, CII 24 official XSLT; Peppol UBL 688, CII 366, CEN UBL 1150 from .sch);
+  rule-author unit expectations met equally by both engines; xmloom batch time ≤ Saxon.
+- XSLT throughput (bench/scripts/perf_bench.py, 14.6 MB): xmloom faster on all 5 stylesheets, identical output.
+
+## Surfaces
+- CLI `xmloom` (crates/xmloom-cli); Python (crates/xmloom-py, maturin, abi3); WASM (crates/xmloom-wasm)
+  + browser demo in web/ (Pages workflow builds web/pkg); npm package skeleton in npm/.
+- CI: .github/workflows/ci.yml (fmt, clippy -D warnings, tests on 3 OSes, wasm, python),
+  release.yml (5 binaries, wheels, npm tarball on v* tags), pages.yml.
+
+## Publishing (not done; needs approval)
+- Repo is local only. Public push, v0.1.0 tag, Pages, PyPI/npm/crates.io are pending.
 
 ## Next
-- XSLT conformance long tail (output/serialization, result-document, error codes, use-when).
-- Surfaces: WASM browser validator + playground, Python bindings, Node package, CI, release.
+- XSLT long tail: xsl:merge edge cases, remaining error codes, CDATA/encoding splitting.
+- Packages (xsl:package/use-package) would unlock ~330 more tests.
+- XRechnung (KoSIT) rule set as a sixth judged corpus.

@@ -5,9 +5,9 @@ line, Rust, Python, Node and the browser (WebAssembly), with no JVM and no Saxon
 
 Its flagship use is **EU e-invoice validation**. xmloom runs the official EN 16931
 validation artefacts and the Peppol BIS Billing 3.0 Schematron rules natively. On
-**3,378 of 3,378** test invoices across five rule sets, its validation reports
-(every failed assertion and its location) are **identical to Saxon-HE's**, and it
-gets there as fast or faster.
+**3,378 of 3,378** validation runs (2,228 distinct test invoices, five rule sets),
+its validation reports (every failed assertion and its location) are **identical to
+Saxon-HE's**. It gets there as fast or faster.
 
 **[Try it in the browser →](https://huckcity.github.io/xmloom/)** You can validate an
 invoice, or run XSLT and XPath, without anything leaving your machine.
@@ -55,18 +55,20 @@ evaluated by Saxon and canonicalised with `fn:path`).
 
 | rule set | form | documents | identical reports | failed asserts matched | rule-author unit expectations met (xmloom / Saxon) | Saxon (compile + run) | xmloom (process, compile + run) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| EN 16931 UBL | official compiled XSLT | 1,150 | **1,150** | 21,413 | 1,130 / 1,130 of 1,133 | 1.37 s | 1.22 s |
-| EN 16931 CII | official compiled XSLT | 24 | **24** | 146 | 9 / 9 of 9 | 0.22 s | 0.16 s |
-| Peppol BIS 3 UBL | Schematron source | 688 | **688** | 4,438 | 687 / 687 of 687 | 0.90 s | 0.51 s |
-| Peppol BIS 3 CII | Schematron source | 366 | **366** | 1,260 | 351 / 351 of 351 | 0.34 s | 0.15 s |
-| CEN EN 16931 UBL | Schematron source | 1,150 | **1,150** | 21,341 | 1,065 / 1,065 of 1,133 | 1.74 s | 0.89 s |
+| EN 16931 UBL | official compiled XSLT | 1,150 | **1,150** | 21,569 | 1,133 / 1,133 of 1,133 | 1.39 s | 1.25 s |
+| EN 16931 CII | official compiled XSLT | 24 | **24** | 146 | 9 / 9 of 9 | 0.25 s | 0.15 s |
+| Peppol BIS 3 UBL | Schematron source | 688 | **688** | 4,438 | 687 / 687 of 687 | 0.87 s | 0.52 s |
+| Peppol BIS 3 CII | Schematron source | 366 | **366** | 1,260 | 351 / 351 of 351 | 0.36 s | 0.15 s |
+| CEN EN 16931 UBL | Schematron source | 1,150 | **1,150** | 21,497 | 1,068 / 1,068 of 1,133 | 1.78 s | 0.88 s |
 
 The documents are the example invoices and every unit test shipped with
 [eInvoicing-EN16931](https://github.com/ConnectingEurope/eInvoicing-EN16931) and
 [peppol-bis-invoice-3](https://github.com/OpenPEPPOL/peppol-bis-invoice-3); multi-test
 files are split into one document per test. "Unit expectations" are the rule authors'
-own assertions of which rule must fire or must stay silent for each test. Where both
-engines miss the same expectations, the tests are stale relative to the rules.
+own assertions of which rule must fire or must stay silent for each test. The 65
+expectations missed on the last row are missed identically by both engines: that copy
+of the CEN rules (shipped in the Peppol repository) differs from the EN 16931 release
+the tests were written for.
 
 ### XSLT throughput against Saxon-HE
 
@@ -77,11 +79,11 @@ test.
 
 | stylesheet | Saxon-HE 13.1 | xmloom |
 |---|---:|---:|
-| identity copy (`on-no-match="shallow-copy"`) | 0.93 s | **0.75 s** |
-| `for-each-group` + `sum` + `format-number` | 0.58 s | **0.45 s** |
-| two-key `xsl:sort` over 60,000 elements | 0.52 s | **0.45 s** |
-| template rules + XPath string functions | 0.64 s | **0.53 s** |
-| recursive `xsl:function` (fib 24, ~75k calls) | 0.46 s | **0.33 s** |
+| identity copy (`on-no-match="shallow-copy"`) | 0.94 s | **0.76 s** |
+| `for-each-group` + `sum` + `format-number` | 0.56 s | **0.45 s** |
+| two-key `xsl:sort` over 60,000 elements | 0.59 s | **0.46 s** |
+| template rules + XPath string functions | 0.63 s | **0.53 s** |
+| recursive `xsl:function` (fib 24, ~75k calls) | 0.48 s | **0.33 s** |
 
 ### W3C conformance
 
@@ -95,16 +97,16 @@ means an error was raised, but not the specified one.
 
 | area | tests run | pass | fail | wrong error code | pass rate | not applicable |
 |---|---:|---:|---:|---:|---:|---:|
-| app | 964 | 934 | 30 | 0 | 96.9% | 1193 |
+| app | 964 | 938 | 26 | 0 | 97.3% | 1193 |
 | array | 183 | 181 | 2 | 0 | 98.9% | 26 |
-| fn | 9447 | 9276 | 158 | 13 | 98.2% | 1688 |
+| fn | 9447 | 9282 | 152 | 13 | 98.3% | 1688 |
 | map | 219 | 219 | 0 | 0 | 100.0% | 1 |
 | math | 149 | 149 | 0 | 0 | 100.0% | 0 |
 | misc | 170 | 140 | 30 | 0 | 82.4% | 701 |
 | op | 3544 | 3536 | 8 | 0 | 99.8% | 822 |
 | prod | 7042 | 6978 | 21 | 43 | 99.1% | 5165 |
-| xs | 137 | 119 | 5 | 13 | 86.9% | 27 |
-| **total** | **21855** | **21532** | **254** | **69** | **98.5%** | 9966 |
+| xs | 137 | 132 | 5 | 0 | 96.4% | 27 |
+| **total** | **21855** | **21555** | **244** | **56** | **98.6%** | 9966 |
 
 #### XSLT 3.0 — W3C XSLT 3.0 test suite
 
@@ -113,11 +115,11 @@ means an error was raised, but not the specified one.
 | attributes | 982 | 879 | 98 | 5 | 89.5% | 535 |
 | declarations | 743 | 611 | 115 | 17 | 82.2% | 615 |
 | expressions | 641 | 630 | 11 | 0 | 98.3% | 85 |
-| functions | 1164 | 1026 | 132 | 6 | 88.1% | 80 |
-| instructions | 1407 | 1213 | 150 | 44 | 86.2% | 298 |
+| functions | 1164 | 1033 | 125 | 6 | 88.7% | 80 |
+| instructions | 1407 | 1214 | 149 | 44 | 86.3% | 298 |
 | miscellaneous | 2006 | 1725 | 243 | 38 | 86.0% | 1207 |
-| types | 778 | 756 | 19 | 3 | 97.2% | 78 |
-| **total** | **7721** | **6840** | **768** | **113** | **88.6%** | 5440 |
+| types | 778 | 757 | 18 | 3 | 97.3% | 78 |
+| **total** | **7721** | **6849** | **759** | **113** | **88.7%** | 5440 |
 
 Not-applicable reasons (XSLT): feature streaming: 2897, spec XSLT20: 1097, feature schema_aware: 686, packages (xsl:package/xsl:use-package) not supported: 329, feature backwards_compatibility: 121, feature XML_1.1: 64, feature disabling_output_escaping: 33, spec XSLT10 XSLT20: 21
 

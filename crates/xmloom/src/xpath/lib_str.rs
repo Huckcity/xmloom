@@ -76,7 +76,11 @@ pub fn register(r: &mut Reg) {
     r.f(
         "fn:substring($s as xs:string?, $start as xs:double, $len as xs:double) as xs:string",
         |_, a| {
-            substring(&arg_str(a, 0), arg_f64(a, 1).unwrap(), Some(arg_f64(a, 2).unwrap()))
+            substring(
+                &arg_str(a, 0),
+                arg_f64(a, 1).unwrap(),
+                Some(arg_f64(a, 2).unwrap()),
+            )
         },
     );
     r.f("fn:string-length() as xs:integer", |c, _| {

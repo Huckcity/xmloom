@@ -27,7 +27,7 @@
   <section class="hero wrap">
     <p class="kicker">XSLT 3.0 · XPath 3.1 · ISO Schematron · pure Rust</p>
     <h1>Validate EU e-invoices without Java.</h1>
-    <p class="lede">xmloom runs the official EN&nbsp;16931 and Peppol BIS validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>identical validation reports to Saxon on all 1,862 test invoices</strong> we judged. Your file never leaves this page.</p>
+    <p class="lede">xmloom runs the official EN&nbsp;16931 and Peppol BIS validation rules natively — in your terminal, in Python, in Node, or right here in the browser. It produced <strong>validation reports identical to Saxon’s on all 3,378 runs</strong> we judged (five rule sets). Your file never leaves this page.</p>
   </section>
 
   <section id="validate" class="panel wrap">
@@ -85,10 +85,10 @@
       <p class="hint">Every number below comes from an external judge: the W3C test suites and Saxon-HE 13.1 as the reference implementation.</p>
     </div>
     <div class="stats">
-      <figure><b>1,862 / 1,862</b><figcaption>e-invoice validation reports identical to Saxon-HE (EN 16931 UBL &amp; CII official XSLT, Peppol BIS 3 Schematron)</figcaption></figure>
-      <figure><b id="ev-qt3">98.5%</b><figcaption>of the 21,855 applicable W3C QT3 tests for XPath 3.1</figcaption></figure>
-      <figure><b id="ev-xslt">86.8%</b><figcaption>of the 7,722 applicable W3C XSLT 3.0 tests (streaming, schema-aware and package tests excluded)</figcaption></figure>
-      <figure><b>≤ Saxon</b><figcaption>batch validation time on every rule set, including stylesheet compilation</figcaption></figure>
+      <figure><b>3,378 / 3,378</b><figcaption>e-invoice validation reports identical to Saxon-HE (EN 16931 official XSLT, Peppol BIS 3 and CEN Schematron)</figcaption></figure>
+      <figure><b id="ev-qt3">98.6%</b><figcaption>of the 21,855 applicable W3C QT3 tests for XPath 3.1</figcaption></figure>
+      <figure><b id="ev-xslt">88.7%</b><figcaption>of the 7,721 applicable W3C XSLT 3.0 tests (streaming, schema-aware and package tests excluded)</figcaption></figure>
+      <figure><b>faster</b><figcaption>than Saxon-HE on all five XSLT throughput tests and on every native-Schematron rule set</figcaption></figure>
     </div>
     <p class="fine">Full tables, methodology and known gaps are in the <a href="https://github.com/Huckcity/xmloom#conformance">README</a>.</p>
   </section>

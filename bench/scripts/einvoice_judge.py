@@ -47,7 +47,7 @@ def extract_unit_tests(path, tmpdir):
         body = [c for c in t if isinstance(c.tag, str) and not c.tag.startswith('{%s}' % VEFA)]
         if not body:
             continue
-        fn = os.path.join(tmpdir, '%s-%d.xml' % (os.path.basename(path)[:-4], i))
+        fn = os.path.join(tmpdir, '%s-%s-%d.xml' % (os.path.basename(os.path.dirname(path)), os.path.basename(path)[:-4], i))
         with open(fn, 'wb') as f:
             f.write(etree.tostring(body[0], xml_declaration=True, encoding='UTF-8'))
         out.append({'file': fn, 'success': succ, 'error': err, 'warning': warn, 'source': os.path.relpath(path, CORPUS)})

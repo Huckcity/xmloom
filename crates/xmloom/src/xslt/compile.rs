@@ -141,7 +141,10 @@ fn eval_shadow_static(s: &str, e: &NodeRef) -> XResult<String> {
             AvtPart::Lit(l) => out.push_str(&l),
             AvtPart::Expr(x) => {
                 let v = ctx.eval(&x)?;
-                let strs: Vec<String> = crate::xpath::eval::atomize(&v)?.iter().map(|a| a.to_str().to_string()).collect();
+                let strs: Vec<String> = crate::xpath::eval::atomize(&v)?
+                    .iter()
+                    .map(|a| a.to_str().to_string())
+                    .collect();
                 out.push_str(&strs.join(" "));
             }
         }
@@ -282,7 +285,9 @@ impl<'a> Builder<'a> {
             }
             if module == 0 {
                 let dflt = is_xsl(root, "package");
-                self.declared_modes = get_attr(root, "declared-modes").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(dflt);
+                self.declared_modes = get_attr(root, "declared-modes")
+                    .map(|v| matches!(v.trim(), "yes" | "true" | "1"))
+                    .unwrap_or(dflt);
             }
             if let Some(v) = get_attr(root, "version") {
                 if let Ok(f) = v.trim().parse::<f64>() {
@@ -1058,15 +1063,26 @@ impl<'a> Builder<'a> {
                         if is_xsl(&c, "output-character") {
                             let ch = get_attr(&c, "character").unwrap_or_default();
                             let mut it = ch.chars();
-                            let k = it.next().ok_or_else(|| XError::new("XTSE0020", "output-character requires a character"))?;
+                            let k = it.next().ok_or_else(|| {
+                                XError::new("XTSE0020", "output-character requires a character")
+                            })?;
                             if it.next().is_some() {
-                                return serr("XTSE0020", "output-character must be a single character");
+                                return serr(
+                                    "XTSE0020",
+                                    "output-character must be a single character",
+                                );
                             }
                             m.push((k, get_attr(&c, "string").unwrap_or_default()));
                         }
                     }
-                    if raw_maps.iter().any(|(n, _, _, p)| *n == name && *p == d.prec) {
-                        return serr("XTSE1580", format!("Duplicate character map {}", name.lexical()));
+                    if raw_maps
+                        .iter()
+                        .any(|(n, _, _, p)| *n == name && *p == d.prec)
+                    {
+                        return serr(
+                            "XTSE1580",
+                            format!("Duplicate character map {}", name.lexical()),
+                        );
                     }
                     raw_maps.push((name, uses, m, d.prec));
                 }
@@ -1191,11 +1207,21 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            fn resolve_map(n: &QName, raw: &[(QName, Vec<QName>, Vec<(char, String)>, i32)], best: &HashMap<QName, usize>, stack: &mut Vec<QName>) -> XResult<HashMap<char, String>> {
+            fn resolve_map(
+                n: &QName,
+                raw: &[(QName, Vec<QName>, Vec<(char, String)>, i32)],
+                best: &HashMap<QName, usize>,
+                stack: &mut Vec<QName>,
+            ) -> XResult<HashMap<char, String>> {
                 if stack.contains(n) {
-                    return serr("XTSE1600", format!("Circular character map {}", n.lexical()));
+                    return serr(
+                        "XTSE1600",
+                        format!("Circular character map {}", n.lexical()),
+                    );
                 }
-                let i = *best.get(n).ok_or_else(|| XError::new("XTSE1590", format!("Unknown character map {}", n.lexical())))?;
+                let i = *best.get(n).ok_or_else(|| {
+                    XError::new("XTSE1590", format!("Unknown character map {}", n.lexical()))
+                })?;
                 stack.push(n.clone());
                 let mut m = HashMap::new();
                 for u in &raw[i].1 {
@@ -1303,14 +1329,30 @@ impl<'a> Builder<'a> {
                 if t.pattern.is_some() && !t.all_modes {
                     for m in &t.modes {
                         if !declared(m) {
-                            return serr("XTSE3085", format!("Mode {} is used but not declared (declared-modes=yes)", m.as_ref().map(|q| q.lexical()).unwrap_or_else(|| "#unnamed".into())));
+                            return serr(
+                                "XTSE3085",
+                                format!(
+                                    "Mode {} is used but not declared (declared-modes=yes)",
+                                    m.as_ref()
+                                        .map(|q| q.lexical())
+                                        .unwrap_or_else(|| "#unnamed".into())
+                                ),
+                            );
                         }
                     }
                 }
             }
             for m in &self.used_modes {
                 if !declared(m) {
-                    return serr("XTSE3085", format!("Mode {} is used but not declared (declared-modes=yes)", m.as_ref().map(|q| q.lexical()).unwrap_or_else(|| "#unnamed".into())));
+                    return serr(
+                        "XTSE3085",
+                        format!(
+                            "Mode {} is used but not declared (declared-modes=yes)",
+                            m.as_ref()
+                                .map(|q| q.lexical())
+                                .unwrap_or_else(|| "#unnamed".into())
+                        ),
+                    );
                 }
             }
         }

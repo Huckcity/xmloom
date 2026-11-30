@@ -129,3 +129,4 @@ footer { color: var(--muted); font-size: 13px; padding: 10px 0 40px; }
 .finding .times { font-style: normal; color: var(--muted); font-weight: 400; }
 .finding details summary { cursor: pointer; color: var(--indigo-2); }
 .drop { align-self: start; }
+section[id] { scroll-margin-top: 72px; }

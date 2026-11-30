@@ -107,16 +107,19 @@ impl Collation {
             Collation::AsciiCI => s.to_ascii_lowercase(),
             Collation::Uca { strength, .. } => {
                 use unicode_normalization::UnicodeNormalization;
-                let s: String = s.chars().flat_map(|c| match c {
-                    'ß' => vec!['s', 's'],
-                    'æ' => vec!['a', 'e'],
-                    'Æ' => vec!['A', 'E'],
-                    'œ' => vec!['o', 'e'],
-                    'Œ' => vec!['O', 'E'],
-                    'ﬁ' => vec!['f', 'i'],
-                    'ﬂ' => vec!['f', 'l'],
-                    c => vec![c],
-                }).collect();
+                let s: String = s
+                    .chars()
+                    .flat_map(|c| match c {
+                        'ß' => vec!['s', 's'],
+                        'æ' => vec!['a', 'e'],
+                        'Æ' => vec!['A', 'E'],
+                        'œ' => vec!['o', 'e'],
+                        'Œ' => vec!['O', 'E'],
+                        'ﬁ' => vec!['f', 'i'],
+                        'ﬂ' => vec!['f', 'l'],
+                        c => vec![c],
+                    })
+                    .collect();
                 let s = s.as_str();
                 if *strength <= 1 {
                     s.nfd()
