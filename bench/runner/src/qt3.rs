@@ -59,7 +59,10 @@ fn parse_env(e: &NodeRef, dir: &Path) -> Env {
                 attr(&c, "uri").unwrap_or_default(),
             )),
             "decimal-format" => {
-                let name = attr(&c, "name");
+                let name = attr(&c, "name").map(|n| match n.find(':') {
+                    Some(i) if !n.starts_with("Q{") => format!("Q{{{}}}{}", c.lookup_prefix(&n[..i]).map(|u| u.to_string()).unwrap_or_default(), &n[i + 1..]),
+                    _ => n,
+                });
                 let props = c
                     .attributes()
                     .filter(|a| a.local_name().as_ref() != "name")
@@ -412,6 +415,7 @@ fn run_case(
         }
         let key = match n {
             None => String::new(),
+            Some(n) if n.starts_with("Q{") => n.clone(),
             Some(n) => {
                 if let Some(i) = n.find(':') {
                     let ns = sc.namespaces.get(&n[..i]).cloned().unwrap_or_default();

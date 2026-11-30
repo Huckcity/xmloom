@@ -71,16 +71,12 @@ pub fn register(r: &mut Reg) {
     );
     r.f(
         "fn:substring($s as xs:string?, $start as xs:double) as xs:string",
-        |_, a| substring(&arg_str(a, 0), arg_f64(a, 1).unwrap(), f64::INFINITY),
+        |_, a| substring(&arg_str(a, 0), arg_f64(a, 1).unwrap(), None),
     );
     r.f(
         "fn:substring($s as xs:string?, $start as xs:double, $len as xs:double) as xs:string",
         |_, a| {
-            substring(
-                &arg_str(a, 0),
-                arg_f64(a, 1).unwrap(),
-                arg_f64(a, 2).unwrap(),
-            )
+            substring(&arg_str(a, 0), arg_f64(a, 1).unwrap(), Some(arg_f64(a, 2).unwrap()))
         },
     );
     r.f("fn:string-length() as xs:integer", |c, _| {
@@ -383,12 +379,11 @@ pub fn register(r: &mut Reg) {
     );
 }
 
-fn substring(s: &str, start: f64, len: f64) -> XResult<Seq> {
+fn substring(s: &str, start: f64, len: Option<f64>) -> XResult<Seq> {
     let rs = xround(start);
-    let end = if len.is_infinite() && len > 0.0 {
-        f64::INFINITY
-    } else {
-        rs + xround(len)
+    let end = match len {
+        None => f64::INFINITY,
+        Some(l) => rs + xround(l),
     };
     if rs.is_nan() || end.is_nan() {
         return Ok(vec![Item::str("")]);

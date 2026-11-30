@@ -224,11 +224,11 @@ pub fn register(r: &mut Reg) {
     });
     r.f(
         "fn:subsequence($a as item()*, $start as xs:double) as item()*",
-        |_, a| subsequence(&a[0], arg_f64(a, 1).unwrap(), f64::INFINITY),
+        |_, a| subsequence(&a[0], arg_f64(a, 1).unwrap(), None),
     );
     r.f(
         "fn:subsequence($a as item()*, $start as xs:double, $len as xs:double) as item()*",
-        |_, a| subsequence(&a[0], arg_f64(a, 1).unwrap(), arg_f64(a, 2).unwrap()),
+        |_, a| subsequence(&a[0], arg_f64(a, 1).unwrap(), Some(arg_f64(a, 2).unwrap())),
     );
     r.f("fn:unordered($a as item()*) as item()*", |_, a| {
         Ok(a[0].clone())
@@ -852,12 +852,11 @@ pub fn to_number(v: &[Item]) -> f64 {
     }
 }
 
-fn subsequence(v: &[Item], start: f64, len: f64) -> XResult<Seq> {
+fn subsequence(v: &[Item], start: f64, len: Option<f64>) -> XResult<Seq> {
     let rs = start.round_ties_even_like();
-    let end = if len.is_infinite() && len > 0.0 {
-        f64::INFINITY
-    } else {
-        rs + len.round_ties_even_like()
+    let end = match len {
+        None => f64::INFINITY,
+        Some(l) => rs + l.round_ties_even_like(),
     };
     if rs.is_nan() || end.is_nan() {
         return Ok(vec![]);

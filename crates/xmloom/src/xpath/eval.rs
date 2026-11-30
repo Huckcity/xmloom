@@ -1421,6 +1421,9 @@ fn do_cast(a: &Atomic, t: AT, ns: Option<&Vec<(String, String)>>) -> XResult<Ato
         }
         return cast(a, AT::Double, None);
     }
+    if t == AT::Error {
+        return Err(XError::new("FORG0001", "No value can be cast to xs:error"));
+    }
     cast(a, t, None)
 }
 
