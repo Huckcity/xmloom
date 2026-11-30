@@ -161,13 +161,22 @@ fn recompose(
 }
 
 /// Convert a file: URI (or plain path) to a filesystem path.
+fn windows_fix(p: String) -> String {
+    // "/C:/dir/file" -> "C:/dir/file"
+    let b = p.as_bytes();
+    if cfg!(windows) && b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+        return p[1..].to_string();
+    }
+    p
+}
+
 pub fn to_file_path(u: &str) -> Option<std::path::PathBuf> {
     if let Some(rest) = u.strip_prefix("file://") {
         let p = rest.strip_prefix("localhost").unwrap_or(rest);
-        return Some(std::path::PathBuf::from(percent_decode(p)));
+        return Some(std::path::PathBuf::from(windows_fix(percent_decode(p))));
     }
     if let Some(rest) = u.strip_prefix("file:") {
-        return Some(std::path::PathBuf::from(percent_decode(rest)));
+        return Some(std::path::PathBuf::from(windows_fix(percent_decode(rest))));
     }
     if !is_absolute(u) {
         return Some(std::path::PathBuf::from(u));

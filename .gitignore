@@ -5,3 +5,4 @@ bench/.venv/
 bench/results/
 bench/tools/
 *.pyc
+web/pkg/
