@@ -39,9 +39,13 @@ impl Out {
         self.frames.push(Frame::Seq(Vec::new()));
     }
     pub fn pop_seq(&mut self) -> Seq {
-        match self.frames.pop() {
-            Some(Frame::Seq(v)) => v,
-            _ => panic!("output frame mismatch (expected sequence)"),
+        // after an error, partially built trees may remain on top: discard them
+        loop {
+            match self.frames.pop() {
+                Some(Frame::Seq(v)) => return v,
+                Some(_) => continue,
+                None => return vec![],
+            }
         }
     }
     /// Start a temporary tree with a document node (xsl:variable without as, xsl:document)
@@ -52,12 +56,15 @@ impl Out {
         self.frames.push(Frame::Tree { b, prev_atomic: false, seq_root: false, is_doc: true });
     }
     pub fn pop_document(&mut self) -> Rc<Document> {
-        match self.frames.pop() {
-            Some(Frame::Tree { mut b, .. }) => {
-                b.end_document();
-                b.finish()
+        loop {
+            match self.frames.pop() {
+                Some(Frame::Tree { mut b, is_doc: true, seq_root: false, .. }) => {
+                    b.end_document();
+                    return b.finish();
+                }
+                Some(_) => continue,
+                None => return TreeBuilder::new().finish(),
             }
-            _ => panic!("output frame mismatch (expected document)"),
         }
     }
     fn top(&mut self) -> &mut Frame {

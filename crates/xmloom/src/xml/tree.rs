@@ -597,6 +597,8 @@ pub struct TreeBuilder {
     prefix_counter: u32,
     /// roots created by the builder (parentless nodes) when building fragments
     pub roots: Vec<u32>,
+    /// namespace bindings invented by fixup (element index, prefix)
+    fixup_decls: Vec<(u32, Rc<str>)>,
 }
 
 fn new_node(kind: NodeKind, parent: u32, name: Option<QName>, value: Rc<str>) -> NodeData {
@@ -645,6 +647,7 @@ impl TreeBuilder {
             has_doc_node: false,
             prefix_counter: 0,
             roots: Vec::new(),
+            fixup_decls: Vec::new(),
         }
     }
     pub fn depth(&self) -> usize {
@@ -794,6 +797,8 @@ impl TreeBuilder {
                     return name.with_prefix(p);
                 }
                 self.declare(Rc::from(prefix.as_str()), Rc::from(uri.as_str()));
+                let cur = self.current();
+                self.fixup_decls.push((cur, Rc::from(prefix.as_str())));
                 name
             }
         }
@@ -816,10 +821,29 @@ impl TreeBuilder {
         if !self.open_start {
             return Err(BuildError("XTDE0410", "namespace node added after children".into()));
         }
-        if let Some((_, u)) = self.nodes[cur as usize].ns_decls.iter().find(|(p, _)| *p == prefix) {
-            if *u != uri {
-                if self.fixup && !prefix.is_empty() {
-                    // try to rename the element prefix if it was invented
+        if let Some((_, u)) = self.nodes[cur as usize].ns_decls.iter().find(|(p, _)| *p == prefix).cloned() {
+            if u != uri {
+                let ename = self.nodes[cur as usize].name.clone().unwrap();
+                let explicit = self.nodes[cur as usize].ns_decls.iter().filter(|(p, _)| *p == prefix).count();
+                let invented = self.fixup_decls.iter().any(|(e, p)| *e == cur && *p == prefix);
+                if self.fixup && invented && !prefix.is_empty() && ename.prefix_str() == &*prefix && ename.ns_str() == &*u && explicit == 1 {
+                    // the conflicting binding only serves the element name: move the element to a fresh prefix
+                    let np = self.fresh_prefix(&u);
+                    let nd = &mut self.nodes[cur as usize];
+                    for d in nd.ns_decls.iter_mut() {
+                        if d.0 == prefix {
+                            d.0 = np.clone();
+                        }
+                    }
+                    nd.name = Some(ename.with_prefix(Some(np.clone())));
+                    for sc in self.ns_scope.iter_mut().rev() {
+                        if sc.1 == prefix && sc.2 == u {
+                            sc.1 = np.clone();
+                            break;
+                        }
+                    }
+                    self.declare(prefix, uri);
+                    return Ok(());
                 }
                 return Err(BuildError("XTDE0430", format!("namespace prefix '{}' conflicts", prefix)));
             }

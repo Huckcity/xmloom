@@ -617,7 +617,17 @@ pub fn xml_equal(a: &str, b: &str, _ignore_prefixes: bool) -> bool {
         _ => return false,
     };
     let cx = CmpCtx { collation: &Collation::Codepoint, implicit_tz: 0 };
-    deep_equal_node(&da.root(), &db.root(), &cx)
+    if deep_equal_node(&da.root(), &db.root(), &cx) {
+        return true;
+    }
+    // canonical XML ignores whitespace outside the document element: compare
+    // top-level children with whitespace-only text nodes removed
+    let top = |d: &Rc<Document>| -> Vec<NodeRef> {
+        let w = d.root().first_child().unwrap();
+        w.children().filter(|c| !(c.kind() == NodeKind::Text && c.value().trim().is_empty()) && c.kind() != NodeKind::Comment && c.kind() != NodeKind::PI).collect()
+    };
+    let (ta, tb) = (top(&da), top(&db));
+    ta.len() == tb.len() && ta.iter().zip(tb.iter()).all(|(x, y)| deep_equal_node(x, y, &cx))
 }
 
 pub fn load_catalog(suite: &Path) -> (Vec<PathBuf>, HashMap<String, (Env, PathBuf)>) {

@@ -411,6 +411,20 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
             }
         }
         Item::Node(n) => {
+            let x = ser_params_from_node(n)?;
+            sp = x;
+        }
+        _ => return Err(XError::new("XPTY0004", "Invalid serialization parameters")),
+    }
+    let _ = c;
+    Ok(sp)
+}
+
+/// Parse an output:serialization-parameters element (or document) into SerParams.
+pub fn ser_params_from_node(n: &NodeRef) -> XResult<SerParams> {
+    let mut sp = SerParams { omit_xml_declaration: true, ..Default::default() };
+    {
+        {
             let root = if n.kind() == NodeKind::Document { n.children().find(|c| c.kind() == NodeKind::Element) } else { Some(n.clone()) };
             let root = root.ok_or_else(|| XError::new("XPTY0004", "Invalid serialization parameters"))?;
             if !root.name().map(|q| q.is(OUTPUT_NS, "serialization-parameters")).unwrap_or(false) {
@@ -510,9 +524,7 @@ pub fn ser_params(c: &mut Ctx, p: Option<&Item>) -> XResult<SerParams> {
                 }
             }
         }
-        _ => return Err(XError::new("XPTY0004", "Invalid serialization parameters")),
     }
-    let _ = c;
     Ok(sp)
 }
 

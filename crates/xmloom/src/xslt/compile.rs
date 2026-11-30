@@ -586,6 +586,11 @@ impl<'a> Builder<'a> {
                         None => None,
                     };
                     let entry = output_seen.entry(name.clone()).or_insert((d.prec, HashMap::new()));
+                    if let Some(pd) = get_attr(e, "parameter-document") {
+                        let base = e.base_uri().unwrap_or_default();
+                        let abs = crate::uri::resolve(&pd, &base).unwrap_or(pd.clone());
+                        entry.1.insert("#parameter-document".into(), abs);
+                    }
                     for a in e.attributes() {
                         let an = a.name().unwrap();
                         if an.ns.is_some() || &*an.local == "name" {
@@ -1095,10 +1100,26 @@ impl<'a> Builder<'a> {
         let mut body = vec![];
         let preserve = is_xsl(parent, "text") || is_preserved(parent);
         let mut seen_other = false;
-        for c in parent.children() {
+        // merge text nodes separated only by comments/PIs (these are removed before stripping)
+        let kids: Vec<NodeRef> = parent.children().filter(|c| !matches!(c.kind(), NodeKind::Comment | NodeKind::PI)).collect();
+        let mut merged: Vec<(NodeRef, Option<Rc<str>>)> = vec![];
+        for c in kids {
+            if c.kind() == NodeKind::Text {
+                if let Some((prev, acc)) = merged.last_mut() {
+                    if prev.kind() == NodeKind::Text {
+                        let mut s = acc.as_ref().map(|a| a.to_string()).unwrap_or_else(|| prev.value().to_string());
+                        s.push_str(&c.value());
+                        *acc = Some(Rc::from(s.as_str()));
+                        continue;
+                    }
+                }
+            }
+            merged.push((c, None));
+        }
+        for (c, merged_text) in merged {
             match c.kind() {
                 NodeKind::Text => {
-                    let v = c.value();
+                    let v = merged_text.unwrap_or_else(|| c.value());
                     if v.trim().is_empty() && !preserve {
                         continue;
                     }
@@ -2038,6 +2059,13 @@ pub fn parse_avt(s: &str, sc: &StaticContext, scope: &mut VarScope, tvt: bool) -
 
 pub fn build_ser_params(attrs: &HashMap<String, String>, char_maps: &HashMap<QName, HashMap<char, String>>) -> XResult<SerParams> {
     let mut sp = SerParams::default();
+    if let Some(pd) = attrs.get("#parameter-document") {
+        let path = crate::uri::to_file_path(pd).ok_or_else(|| XError::new("XTSE0090", "Cannot resolve parameter-document"))?;
+        let text = std::fs::read_to_string(&path).map_err(|e| XError::new("SEPM0017", format!("Cannot read parameter document: {}", e)))?;
+        let d = parse_document(&text, &ParseOptions { namespaces: true, ..Default::default() }).map_err(|e| XError::new("SEPM0017", e.to_string()))?;
+        sp = crate::xpath::lib_misc::ser_params_from_node(&d.root())?;
+        sp.omit_xml_declaration = attrs.get("omit-xml-declaration").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(sp.omit_xml_declaration);
+    }
     let mut method_set = false;
     for (k, v) in attrs {
         let v = v.trim();
@@ -2075,7 +2103,7 @@ pub fn build_ser_params(attrs: &HashMap<String, String>, char_maps: &HashMap<QNa
             "version" => sp.version = v.to_string(),
             "json-node-output-method" => sp.json_node_output_method = method_from_str(v).unwrap_or(Method::Xml),
             "allow-duplicate-names" => sp.allow_duplicate_names = yn(v)?,
-            "build-tree" | "parameter-document" => {}
+            "build-tree" | "parameter-document" | "#parameter-document" => {}
             "cdata-section-elements" | "suppress-indentation" => {
                 let mut qs = vec![];
                 for tok in v.split_whitespace() {
