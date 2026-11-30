@@ -112,6 +112,6 @@ fn backwards_compatible_mode() {
       <xsl:template match="/"><r a="{//i}"><xsl:value-of select="//i"/>|<xsl:value-of select="substring(//i, 1, 1) + 1"/>|<xsl:value-of select="//i = 'b'"/></r></xsl:template></xsl:stylesheet>"#;
     assert_eq!(
         run(xsl, Some("<x><i>1a</i><i>b</i></x>")),
-        r#"<r a="1a">1a|NaN|true</r>"#
+        r#"<r a="1a">1a|2|true</r>"#
     );
 }
