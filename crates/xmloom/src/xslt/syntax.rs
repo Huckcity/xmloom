@@ -648,6 +648,117 @@ fn check_qname(e: &NodeRef, v: &str, attr: &str) -> XResult<()> {
     Ok(())
 }
 
+fn xsl_local(n: &NodeRef) -> Option<String> {
+    n.name_ref().filter(|q| q.ns_str() == super::compile::XSL).map(|q| q.local.to_string())
+}
+
+/// Content-model checks (XTSE0010)
+pub fn check_content(e: &NodeRef) -> XResult<()> {
+    let local = match xsl_local(e) {
+        Some(l) => l,
+        None => return Ok(()),
+    };
+    if forwards(e) {
+        return Ok(());
+    }
+    let kids: Vec<NodeRef> = e.children().filter(|c| c.kind() == NodeKind::Element || (c.kind() == NodeKind::Text && !c.value().trim().is_empty())).collect();
+    let only: Option<&[&str]> = match local.as_str() {
+        "apply-templates" => Some(&["sort", "with-param", "fallback"]),
+        "apply-imports" | "next-match" | "call-template" => Some(&["with-param", "fallback"]),
+        "choose" => Some(&["when", "otherwise", "fallback"]),
+        "analyze-string" => Some(&["matching-substring", "non-matching-substring", "fallback"]),
+        "character-map" => Some(&["output-character"]),
+        "attribute-set" => Some(&["attribute"]),
+        "merge" => Some(&["merge-source", "merge-action", "fallback"]),
+        "merge-source" => Some(&["merge-key"]),
+        "next-iteration" => Some(&["with-param"]),
+        "evaluate" => Some(&["with-param", "fallback"]),
+        "fork" => Some(&["sequence", "for-each-group", "fallback"]),
+        "accumulator" => Some(&["accumulator-rule"]),
+        "mode" => Some(&[]),
+        _ => None,
+    };
+    if let Some(allowed) = only {
+        for k in &kids {
+            match xsl_local(k) {
+                Some(l) if allowed.contains(&l.as_str()) => {}
+                _ => {
+                    let what = if k.kind() == NodeKind::Text { "text".to_string() } else { k.name().unwrap().lexical() };
+                    return Err(XError::new("XTSE0010", format!("{} is not allowed in xsl:{}", what, local)));
+                }
+            }
+        }
+    }
+    // ordering constraints
+    let names: Vec<Option<String>> = kids.iter().map(xsl_local).collect();
+    let first_not = |n: &str| names.iter().position(|x| x.as_deref() != Some(n)).unwrap_or(names.len());
+    match local.as_str() {
+        "for-each" | "for-each-group" | "perform-sort" => {
+            let f = first_not("sort");
+            if names[f..].iter().any(|x| x.as_deref() == Some("sort")) {
+                return Err(XError::new("XTSE0010", format!("xsl:sort must come first in xsl:{}", local)));
+            }
+        }
+        "function" | "template" | "iterate" => {
+            let f = names.iter().position(|x| !matches!(x.as_deref(), Some("param") | Some("context-item"))).unwrap_or(names.len());
+            if names[f..].iter().any(|x| x.as_deref() == Some("param")) {
+                return Err(XError::new("XTSE0010", format!("xsl:param must come first in xsl:{}", local)));
+            }
+        }
+        "choose" => {
+            if let Some(o) = names.iter().position(|x| x.as_deref() == Some("otherwise")) {
+                if names[o + 1..].iter().any(|x| matches!(x.as_deref(), Some("when") | Some("otherwise"))) {
+                    return Err(XError::new("XTSE0010", "xsl:otherwise must be last in xsl:choose"));
+                }
+            }
+        }
+        _ => {}
+    }
+    if local == "iterate" && names.iter().filter(|x| x.as_deref() == Some("on-completion")).count() > 1 {
+        return Err(XError::new("XTSE0010", "Multiple xsl:on-completion"));
+    }
+    if local == "iterate" {
+        if let Some(oc) = names.iter().position(|x| x.as_deref() == Some("on-completion")) {
+            if names[..oc].iter().any(|x| x.as_deref() != Some("param")) {
+                return Err(XError::new("XTSE0010", "xsl:on-completion must follow the xsl:param elements"));
+            }
+        }
+    }
+    // xsl:on-empty must be the last instruction of its sequence constructor (ignoring xsl:fallback)
+    if let Some(i) = names.iter().position(|x| x.as_deref() == Some("on-empty")) {
+        if names[i + 1..].iter().any(|x| x.as_deref() != Some("fallback")) {
+            return Err(XError::new("XTSE0010", "xsl:on-empty must be the last instruction in a sequence constructor"));
+        }
+    }
+    // mode attribute on apply-templates must be a QName or a special token
+    if local == "apply-templates" {
+        if let Some(m) = e.attr_value("mode") {
+            let m = m.trim();
+            if !matches!(m, "#default" | "#unnamed" | "#current") {
+                check_qname(e, m, "mode")?;
+            }
+        }
+    }
+    // tunnel/required restrictions on top-level parameters
+    if local == "param" {
+        let top = e.parent().map(|p| matches!(xsl_local(&p).as_deref(), Some("stylesheet") | Some("transform") | Some("package"))).unwrap_or(false);
+        let in_fn = e.parent().map(|p| xsl_local(&p).as_deref() == Some("function")).unwrap_or(false);
+        if (top || in_fn) && e.attr_value("tunnel").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(false) {
+            return Err(XError::new("XTSE0020", "tunnel=\"yes\" is not allowed on a stylesheet or function parameter"));
+        }
+        if !top && e.attr_value("static").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(false) {
+            return Err(XError::new("XTSE0020", "static=\"yes\" is only allowed on top-level parameters"));
+        }
+    }
+    if local == "variable" {
+        let top = e.parent().map(|p| matches!(xsl_local(&p).as_deref(), Some("stylesheet") | Some("transform") | Some("package"))).unwrap_or(false);
+        if !top && e.attr_value("static").map(|v| matches!(v.trim(), "yes" | "true" | "1")).unwrap_or(false) {
+            return Err(XError::new("XTSE0020", "static=\"yes\" is only allowed on top-level variables"));
+        }
+    }
+    Ok(())
+}
+
 /// Validate all XSLT elements in a module.
 pub fn check_module(root: &NodeRef) -> XResult<()> {
     let mut stack = vec![root.clone()];
@@ -667,6 +778,7 @@ pub fn check_module(root: &NodeRef) -> XResult<()> {
             }
             if is_x {
                 check_element(&n)?;
+                check_content(&n)?;
             }
             for c in n.children() {
                 if c.kind() == NodeKind::Element {
