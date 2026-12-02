@@ -1,9 +1,12 @@
 {
-  "name": "xmloom",
+  "name": "@huckcity/xmloom",
   "version": "0.0.0",
   "description": "XSLT 3.0, XPath 3.1 and Schematron (EN 16931 / Peppol e-invoice validation) compiled from Rust to WebAssembly",
   "license": "MIT",
-  "repository": "github:Huckcity/xmloom",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Huckcity/xmloom.git"
+  },
   "keywords": ["xslt", "xslt3", "xpath", "schematron", "xml", "e-invoicing", "peppol", "en16931", "wasm"],
   "exports": {
     ".": {

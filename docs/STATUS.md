@@ -44,7 +44,10 @@ bench/.venv/bin/python bench/scripts/report.py           # README tables
 ## Publishing
 - Public at github.com/Huckcity/xmloom; v0.1.0 released (5 binaries, 4 wheels, npm tarball);
   demo live at huckcity.github.io/xmloom (Pages workflow on push to main).
-- Not on PyPI, npm or crates.io: needs registry tokens.
+- Published v0.1.0 on crates.io (`xmloom`, `xmloom-cli`), PyPI (`xmloom`, 4 abi3 wheels),
+  and npm (`@huckcity/xmloom`; unscoped `xmloom` is blocked by npm's typosquatting filter).
+  `release.yml` also supports OIDC trusted publishing gated on `PUBLISH_CRATES`,
+  `PUBLISH_PYPI` and `PUBLISH_NPM` repo variables.
 
 ## Next
 - Package static checks (XTSE3010/3025/3070 …) — the declarations area is 75.6 %.

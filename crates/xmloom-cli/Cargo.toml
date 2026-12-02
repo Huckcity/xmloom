@@ -1,13 +1,15 @@
 [package]
 name = "xmloom-cli"
+description = "CLI for xmloom: pure-Rust XSLT 3.0, XPath 3.1 and ISO Schematron (EN 16931 / Peppol) engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "xmloom"
 path = "src/main.rs"
 
 [dependencies]
-xmloom = { path = "../xmloom" }
+xmloom = { version = "0.1.0", path = "../xmloom" }
 ureq = "2"

@@ -141,10 +141,10 @@ sequence. Package and backwards-compatibility tests are run and counted.
 
 | | |
 |---|---|
-| CLI | download a binary from [Releases](https://github.com/Huckcity/xmloom/releases) (Linux x86-64/arm64 static, macOS arm64/x86-64, Windows), or `cargo install --git https://github.com/Huckcity/xmloom xmloom-cli` |
-| Python | `pip install xmloom` (after the first PyPI release; until then the wheels are attached to GitHub releases) — wheels for Linux, macOS, Windows; abi3, Python ≥ 3.9) |
-| JavaScript | `npm install xmloom` (after the first npm release; the package tarball is attached to GitHub releases) — WebAssembly for Node and browsers |
-| Rust | `xmloom = { git = "https://github.com/Huckcity/xmloom" }` |
+| CLI | download a binary from [Releases](https://github.com/Huckcity/xmloom/releases) (Linux x86-64/arm64 static, macOS arm64/x86-64, Windows), or `cargo install xmloom-cli` |
+| Python | `pip install xmloom` — wheels for Linux, macOS, Windows; abi3, Python ≥ 3.9 |
+| JavaScript | `npm install @huckcity/xmloom` — WebAssembly for Node and browsers |
+| Rust | `xmloom = "0.1"` |
 
 ## Usage
 
@@ -193,7 +193,7 @@ if not report.valid:
 ### JavaScript / WebAssembly
 
 ```js
-import init, { compileSchematron, compileStylesheet, validate, transformOnce, xpath } from "xmloom";
+import init, { compileSchematron, compileStylesheet, validate, transformOnce, xpath } from "@huckcity/xmloom";
 await init();
 const rules = compileStylesheet(await (await fetch("EN16931-UBL-validation.xslt")).text());
 const report = JSON.parse(validate(rules, invoiceXml, /* include SVRL */ false));
