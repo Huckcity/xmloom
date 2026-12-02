@@ -50,3 +50,10 @@ bench/.venv/bin/python bench/scripts/report.py           # README tables
 - Package static checks (XTSE3010/3025/3070 …) — the declarations area is 75.6 %.
 - XSLT long tail: xsl:merge edge cases, remaining error codes, CDATA/encoding splitting.
 - regex-classes (~120 tests) need Unicode-version-specific category tables.
+
+## Community & Integration Issues (2026-12-02)
+
+- `gflohr/e-invoice-eu` issue #702 (open, validator docs listing): https://github.com/gflohr/e-invoice-eu/issues/702
+- `akretion/factur-x` issue #105 (open, optional Schematron backend): https://github.com/akretion/factur-x/issues/105
+- `pretix/python-drafthorse` issue #119 (open, optional Schematron validation): https://github.com/pretix/python-drafthorse/issues/119
+- `Quittio/quittio` issue #4 (open, optional zero-JVM validation driver): https://github.com/Quittio/quittio/issues/4
